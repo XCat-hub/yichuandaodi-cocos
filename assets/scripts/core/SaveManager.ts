@@ -1,4 +1,5 @@
 import { GameSession, validResume } from './GameSession';
+import { LEVEL_COUNT } from './LevelManager';
 import type { ResumeState } from './GameSession';
 
 export interface SaveData {
@@ -15,28 +16,30 @@ interface StoragePort {
     setItem(key: string, value: string): void;
 }
 
-const KEY = 'yichuandaodi_save_v2';
+const KEY = 'yichuandaodi_save_v3';
+const PREVIOUS = 'yichuandaodi_save_v2';
 const LEGACY = 'yichuandaodi_save_v1';
 
 function validLevel(value: number): boolean {
     return Number.isSafeInteger(value) && value >= 0 && value < 0x7fffffff;
 }
 
-function decode(data: Partial<SaveData>, legacy: boolean): SaveData {
+function decode(data: Partial<SaveData>, migrating: boolean): SaveData {
     const current = validLevel(data.currentLevel!) ? data.currentLevel! : 0;
-    const unlockedLevel = Math.max(current, validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0);
+    const unlockedLevel = Math.min(LEVEL_COUNT - 1, Math.max(current,
+        validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0));
     const bestMoves: Record<number, number> = {};
     if (data.bestMoves && typeof data.bestMoves === 'object' && !Array.isArray(data.bestMoves)) {
         for (const key of Object.keys(data.bestMoves)) {
             const index = Number(key);
             const n = data.bestMoves[index];
+            // Only the first board is unchanged from the previous campaign.
+            if (migrating && index !== 0) continue;
             if (String(index) === key && validLevel(index) && index <= unlockedLevel &&
                 Number.isInteger(n) && n >= 6 && n <= 11) bestMoves[index] = n;
         }
     }
-    // v1 recorded the unlock but left currentLevel on the completed board.
-    const currentLevel = legacy && !data.resume && bestMoves[current] && unlockedLevel > current
-        ? unlockedLevel : current;
+    const currentLevel = Math.min(current, unlockedLevel);
     const save: SaveData = {
         currentLevel, unlockedLevel, bestMoves,
         soundEnabled: typeof data.soundEnabled === 'boolean' ? data.soundEnabled : true,
@@ -55,14 +58,16 @@ function decode(data: Partial<SaveData>, legacy: boolean): SaveData {
 
 export class SaveManager {
     readonly data: SaveData;
+    readonly migrated: boolean;
     private storage: StoragePort;
 
     constructor(storage: StoragePort) {
         this.storage = storage;
         const stored = this.read(KEY);
-        const old = stored ? null : this.read(LEGACY);
+        const old = stored ? null : this.read(PREVIOUS) || this.read(LEGACY);
+        this.migrated = !!old;
         this.data = decode(stored || old || {}, !!old);
-        if (old) this.flush(); // Leave v1 intact for rollback.
+        if (old) this.flush(); // Leave previous campaigns intact for rollback.
     }
 
     private read(key: string): Partial<SaveData> | null {
@@ -108,7 +113,7 @@ export class SaveManager {
             const best = this.data.bestMoves[level];
             this.data.bestMoves[level] = best ? Math.min(best, session.steps) : session.steps;
         }
-        this.data.currentLevel = won ? level + 1 : level;
+        this.data.currentLevel = won ? Math.min(level + 1, LEVEL_COUNT - 1) : level;
         this.data.unlockedLevel = Math.max(this.data.unlockedLevel, this.data.currentLevel);
         this.data.resume = won ? this.data.paused?.[level + 1] ?? null : session.checkpoint();
         if (won && this.data.paused) delete this.data.paused[level + 1];

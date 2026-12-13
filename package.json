@@ -5,8 +5,9 @@
     "version": "3.8.8"
   },
   "scripts": {
+    "android": "node tools/android.mjs",
     "levels": "node --experimental-strip-types tools/report.mjs",
-    "levels:build": "node --experimental-strip-types tools/generate.mjs --write",
+    "levels:build": "node --experimental-strip-types tools/generate.mjs",
     "test": "node --experimental-strip-types tools/test.mjs && node --experimental-strip-types tools/report.mjs --check"
   },
   "dependencies": {}

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { engine, solver } from './core.mjs';
+import { engine } from './core.mjs';
 import { analyze } from './difficulty.mjs';
 
 const { GameSession, validResume } = await import('../assets/scripts/core/GameSession.ts');
 const { getLevelBoard } = await import('../assets/scripts/core/LevelManager.ts');
 const { SaveManager } = await import('../assets/scripts/core/SaveManager.ts');
 const legacyKey = 'yichuandaodi_save_v1';
-const key = 'yichuandaodi_save_v2';
+const previousKey = 'yichuandaodi_save_v2';
+const key = 'yichuandaodi_save_v3';
 function memory(values = {}) {
     return {
         getItem: k => values[k] ?? null,
@@ -37,12 +38,12 @@ assert.equal(validResume(saved.resume, 3), null);
 
 while (game.status === 'playing') assert.ok(game.play(game.hint()));
 assert.equal(game.status, 'won');
-assert.equal(game.steps, 6);
+assert.ok(game.steps >= 7);
 saves.commit(game);
 saves.flush();
 assert.equal(load(storage).currentLevel, 3);
 assert.equal(load(storage).unlockedLevel, 3);
-assert.equal(load(storage).bestMoves[2], 6);
+assert.equal(load(storage).bestMoves[2], game.steps);
 assert.equal(load(storage).resume, null);
 assert.equal(game.play(0), false);
 assert.equal(game.undo(), false);
@@ -52,46 +53,46 @@ assert.equal(load(storage).unlockedLevel, 3);
 
 // Switching levels keeps both boards, even across restarts and replay wins.
 {
-    const store = memory({ [key]: JSON.stringify({ currentLevel: 20, unlockedLevel: 20, bestMoves: { 19: 6 } }) });
+    const store = memory({ [key]: JSON.stringify({ currentLevel: 19, unlockedLevel: 19, bestMoves: { 18: 11 } }) });
     const manager = new SaveManager(store);
-    for (const invalid of [-1, 1.5, NaN, 21]) assert.equal(manager.sessionForLevel(invalid), null);
-    const latest = manager.sessionForLevel(20);
+    for (const invalid of [-1, 1.5, NaN, 20]) assert.equal(manager.sessionForLevel(invalid), null);
+    const latest = manager.sessionForLevel(19);
     assert.ok(latest.play(latest.hint()));
     manager.commit(latest);
-    const replay = manager.sessionForLevel(19);
+    const replay = manager.sessionForLevel(18);
     assert.ok(replay.play(replay.hint()));
     manager.commit(replay);
     const restart = new SaveManager(store);
-    assert.deepEqual(restart.sessionForLevel(19).checkpoint(), replay.checkpoint());
-    const restored = restart.sessionForLevel(20);
+    assert.deepEqual(restart.sessionForLevel(18).checkpoint(), replay.checkpoint());
+    const restored = restart.sessionForLevel(19);
     assert.deepEqual(restored.checkpoint(), latest.checkpoint());
     assert.ok(restored.undo());
-    assert.equal(restored.position.board, getLevelBoard(20));
+    assert.equal(restored.position.board, getLevelBoard(19));
     restart.commit(restored);
-    assert.equal(restart.sessionForLevel(19).steps, 1);
+    assert.equal(restart.sessionForLevel(18).steps, 1);
     restart.commit(latest);
     restart.commit(replay);
     while (replay.status === 'playing') assert.ok(replay.play(replay.hint()));
     restart.commit(replay);
     const next = load(store);
-    assert.equal(next.currentLevel, 20);
-    assert.equal(next.unlockedLevel, 20);
-    assert.equal(next.bestMoves[19], 6);
+    assert.equal(next.currentLevel, 19);
+    assert.equal(next.unlockedLevel, 19);
+    assert.equal(next.bestMoves[18], replay.steps);
     assert.deepEqual(next.resume, latest.checkpoint());
+    assert.equal(next.paused?.[18], undefined);
     assert.equal(next.paused?.[19], undefined);
-    assert.equal(next.paused?.[20], undefined);
-    restart.commit(new GameSession(19)); // Replay again from the victory screen.
-    assert.deepEqual(load(store).paused[20], latest.checkpoint());
-    restart.commit(restart.sessionForLevel(20));
-    restart.commit(new GameSession(20)); // Explicit reset clears the active checkpoint.
-    assert.equal(new SaveManager(store).sessionForLevel(20).steps, 0);
-    const damaged = { ...next, paused: { 0: latest.checkpoint(), 19: { history: [] }, 20: latest.checkpoint() } };
+    restart.commit(new GameSession(18)); // Replay again from the victory screen.
+    assert.deepEqual(load(store).paused[19], latest.checkpoint());
+    restart.commit(restart.sessionForLevel(19));
+    restart.commit(new GameSession(19)); // Explicit reset clears the active checkpoint.
+    assert.equal(new SaveManager(store).sessionForLevel(19).steps, 0);
+    const damaged = { ...next, paused: { 0: latest.checkpoint(), 18: { history: [] }, 19: latest.checkpoint() } };
     assert.equal(load(memory({ [key]: JSON.stringify(damaged) })).paused, undefined);
 }
 
 const legacy = { currentLevel: 2, unlockedLevel: 3, soundEnabled: false, bestMoves: { 2: 9 } };
 const migration = memory({ [legacyKey]: JSON.stringify(legacy) });
-assert.deepEqual(load(migration), { ...legacy, currentLevel: 3, resume: null });
+assert.deepEqual(load(migration), { ...legacy, bestMoves: {}, resume: null });
 assert.ok(migration.getItem(key) && migration.getItem(legacyKey));
 const oldThird = 'OOOSBOOPBSOGBSSSSGBPPPGGBPGPGPPBBBBP';
 const changed = { ...legacy, unlockedLevel: 2, resume: { level: 2, board: oldThird, stack: '', history: [] } };
@@ -103,11 +104,19 @@ assert.equal(load(memory({ [key]: JSON.stringify({ currentLevel: -5, unlockedLev
     bestMoves: { 1: -1 }, resume: { level: 0, history: 'bad' } }) })).currentLevel, 0);
 assert.equal(load(memory({ [key]: 'null' })).resume, null);
 assert.equal(load(memory({ [key]: '[]' })).currentLevel, 0);
+const oldSave = { currentLevel: 130, unlockedLevel: 145, soundEnabled: false, bestMoves: { 0: 6, 1: 6, 130: 8 } };
+const oldStore = memory({ [previousKey]: JSON.stringify(oldSave) });
+const migrated = new SaveManager(oldStore);
+assert.ok(migrated.migrated);
+assert.deepEqual(migrated.data, { currentLevel: 19, unlockedLevel: 19, soundEnabled: false,
+    bestMoves: { 0: 6 }, resume: null });
+assert.equal(oldStore.getItem(previousKey), JSON.stringify(oldSave));
+assert.equal(new SaveManager(oldStore).migrated, false);
 const before = analyze(oldThird);
 const after = analyze(getLevelBoard(2));
 assert.equal(before.min, 9);
 assert.equal(before.doubles.length, 0);
-assert.ok(after.min < before.min && after.score < before.score && after.openings.length >= 12);
+assert.ok(after.min < before.min && after.score < before.score && after.turns >= 1 && after.blanks >= 1);
 console.log('Level 3 score', before.score, '=>', after.score);
 
 const full = engine.simulateMove('POOOOO' + '.'.repeat(30), 'SOSOSO', 0);
@@ -127,12 +136,18 @@ assert.equal(failed.status, 'lost');
 saves.commit(failed);
 assert.ok(failed.undo());
 assert.deepEqual(load(storage).resume, failed.checkpoint());
-for (const index of [100,101,123,124,251,999,9999]) {
-    const board = getLevelBoard(index);
-    assert.equal(board, getLevelBoard(index));
-    assert.ok(solver.solveBoard(board, '', 2200));
-}
-const { CAMPAIGN, EXPERT } = await import('../assets/scripts/core/Campaign.ts');
+for (const index of [-1, 20, 100, 1.5, NaN]) assert.throws(() => getLevelBoard(index), RangeError);
+const final = migrated.sessionForLevel(19);
+while (final.status === 'playing') assert.ok(final.play(final.hint()));
+assert.equal(final.status, 'won');
+migrated.commit(final);
+assert.equal(load(oldStore).currentLevel, 19);
+assert.equal(load(oldStore).unlockedLevel, 19);
+assert.equal(load(oldStore).bestMoves[19], final.steps);
+assert.equal(load(oldStore).resume, null);
+assert.equal(migrated.sessionForLevel(20), null);
+assert.equal(migrated.sessionForLevel(19).steps, 0);
+
 const {
     buildLevelSolutions,
     formatMoveShort,
@@ -141,14 +156,10 @@ const {
     randomIntInRange,
     SolutionBuilder,
 } = await import('../assets/scripts/core/SolutionCatalog.ts');
-const firstExpert = CAMPAIGN.length;
-const firstVariant = firstExpert + EXPERT.length;
-assert.ok(Math.abs(analyze(getLevelBoard(firstVariant)).score - analyze(EXPERT[0]).score) < 1e-8);
-assert.ok(analyze(EXPERT.at(-1)).score <= analyze(CAMPAIGN.at(-1)).score + 0.45);
 
 // Verify exact winning path counting, incremental building, unranking, and full replay.
 {
-    const levelIdx = 99; // Level 100 (fast & non-trivial)
+    const levelIdx = 12;
     const board = getLevelBoard(levelIdx);
     const syncSol = buildLevelSolutions(board);
     const builder = new SolutionBuilder(board);
@@ -215,4 +226,4 @@ assert.ok(analyze(EXPERT.at(-1)).score <= analyze(CAMPAIGN.at(-1)).score + 0.45)
     assert.equal(formatRouteShort([0, 14]), '1行→ · 3列↓');
 }
 
-console.log('Core gameplay, resume, undo, migration, win, loss, debug solutions and endless level checks passed.');
+console.log('Core gameplay, resume, undo, migration, win, loss, debug solutions and final level checks passed.');

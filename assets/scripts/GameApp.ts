@@ -33,8 +33,9 @@ import {
     TOTAL_MOVES,
 } from './core/GameEngine';
 import type { Pickup } from './core/GameEngine';
+import { LEVEL_TIPS } from './core/Campaign';
 import { GameSession } from './core/GameSession';
-import { getLevelBoard } from './core/LevelManager';
+import { getLevelBoard, LEVEL_COUNT } from './core/LevelManager';
 import { SaveManager } from './core/SaveManager';
 import {
     formatMoveShort,
@@ -134,6 +135,7 @@ export class GameApp extends Component {
     private cells: CellRef[] = [];
     private arrows: ArrowRef[] = [];
     private slots: SlotRef[] = [];
+    private selectBtn!: ToolBtnRef;
     private undoBtn!: ToolBtnRef;
     private resetBtn!: ToolBtnRef;
     private hintBtn!: ToolBtnRef;
@@ -192,6 +194,7 @@ export class GameApp extends Component {
         this.updateGuide();
         this.renderAll();
         if (this.debugMode) this.scheduleDebugAnalysis();
+        if (this.saves.migrated) this.showLevelPicker(true);
     }
 
     update(): void {
@@ -231,7 +234,7 @@ export class GameApp extends Component {
         if (this.busy) return;
         if (this.dialogOpen) {
             this.closeDialog();
-            if (this.session.status === 'won') this.startLevel(this.level + 1);
+            if (this.session.status === 'won') this.continueAfterWin();
             else if (this.session.status === 'lost') this.undoMove();
             return;
         }
@@ -588,17 +591,23 @@ export class GameApp extends Component {
             id: string;
             label: string;
             icon: string;
-            x: number;
             fill: string;
             inset: string;
             highlight?: string;
             cb: () => void;
         }> = [
             {
+                id: 'SelectLevelBtn',
+                label: '选关',
+                icon: 'grid',
+                fill: '#e4f5bb',
+                inset: '#badc79',
+                cb: () => this.showLevelPicker(),
+            },
+            {
                 id: 'UndoBtn',
                 label: '撤销',
                 icon: 'icon_undo',
-                x: -273,
                 fill: '#fff9eb',
                 inset: '#ffe2ab',
                 cb: () => this.undoMove(),
@@ -607,7 +616,6 @@ export class GameApp extends Component {
                 id: 'ResetBtn',
                 label: '重来',
                 icon: 'icon_reset',
-                x: 0,
                 fill: '#fff9eb',
                 inset: '#ffe2ab',
                 cb: () => this.startLevel(this.level),
@@ -616,7 +624,6 @@ export class GameApp extends Component {
                 id: 'HintBtn',
                 label: '提示',
                 icon: 'icon_hint',
-                x: 273,
                 fill: '#ffd659',
                 inset: '#ffac2a',
                 highlight: '#fff4b5',
@@ -626,10 +633,10 @@ export class GameApp extends Component {
 
         const refs: ToolBtnRef[] = [];
         for (const d of defs) {
-            const btn = createUINode(d.id, this.gameContainer, 246, 96, d.x, y);
+            const btn = createUINode(d.id, this.gameContainer, 186, 96, (refs.length - 1.5) * 202, y);
             const opacity = btn.addComponent(UIOpacity);
             drawPanel(btn, {
-                w: 246,
+                w: 186,
                 h: 96,
                 r: 36,
                 fill: d.fill,
@@ -643,14 +650,23 @@ export class GameApp extends Component {
                 insetBottomH: 6,
                 topHighlight: d.highlight,
             });
-            createSprite('Icon', btn, this.assets.get(d.icon), 50, 50, -48, 2);
+            if (d.icon === 'grid') {
+                const grid = btn.getComponent(Graphics)!;
+                grid.fillColor = hex('#52782a');
+                for (const x of [-64, -40]) {
+                    for (const y of [-19, 5]) grid.roundRect(x, y, 19, 19, 5);
+                }
+                grid.fill();
+            } else {
+                createSprite('Icon', btn, this.assets.get(d.icon), 46, 46, -44, 2);
+            }
             createLabel('Text', btn, {
                 text: d.label,
                 size: 34,
                 color: '#713621',
                 w: 110,
                 h: 50,
-                x: 34,
+                x: 26,
                 y: 2,
             });
             const ref: ToolBtnRef = { node: btn, opacity, disabled: false };
@@ -659,7 +675,7 @@ export class GameApp extends Component {
             });
             refs.push(ref);
         }
-        [this.undoBtn, this.resetBtn, this.hintBtn] = refs;
+        [this.selectBtn, this.undoBtn, this.resetBtn, this.hintBtn] = refs;
     }
 
     private buildDialogLayer(): void {
@@ -761,7 +777,7 @@ export class GameApp extends Component {
 
     // Fade guidance from a complete demonstration to one suggested opening.
     private updateGuide(): void {
-        const guided = this.level < 3 || (this.level < 5 && this.session.steps === 0);
+        const guided = this.level === 0 || (this.level === 1 && this.session.steps === 0);
         this.guide = guided && this.session.status === 'playing' ? this.session.hint() : -1;
     }
 
@@ -803,6 +819,7 @@ export class GameApp extends Component {
         }
 
         const locked = this.busy || this.autoPlaying;
+        this.setToolDisabled(this.selectBtn, locked);
         this.setToolDisabled(this.undoBtn, this.session.steps === 0 || locked);
         this.setToolDisabled(this.resetBtn, locked);
         this.setToolDisabled(this.hintBtn, locked);
@@ -810,11 +827,11 @@ export class GameApp extends Component {
         this.feedbackLabel.string = this.stack.length >= 5 ? '小心，竹签快满了！' : '连续 3 个相同就消除';
         if (!this.autoPlaying) {
             this.tipLabel.string = '点击周围箭头，或在果盘上横滑、竖滑';
-            if (this.guide >= 0) {
-                this.tipLabel.string = this.level === 0 && !this.session.steps
-                    ? '点亮起的箭头，试试一串双消！'
-                    : `试试${describeMove(this.guide)}，也可以自己选方向`;
-            } else if (this.level < 3 && !this.busy && this.session.status === 'playing') {
+            if (!this.session.steps) {
+                this.tipLabel.string = LEVEL_TIPS[this.level];
+            } else if (this.guide >= 0) {
+                this.tipLabel.string = `试试${describeMove(this.guide)}，也可以自己选方向`;
+            } else if (this.level === 0 && !this.busy && this.session.status === 'playing') {
                 this.tipLabel.string = '没找到清盘路线，撤销后换个方向试试';
             }
         }
@@ -981,12 +998,13 @@ export class GameApp extends Component {
             this.audio.playWin();
             NativeBridge.haptic('success');
             const best = this.saves.data.bestMoves[this.level];
+            const last = this.level === LEVEL_COUNT - 1;
             this.showDialog(
-                '果盘清空啦！',
+                last ? '最后一关通过啦！' : '果盘清空啦！',
                 `第 ${this.level + 1} 关用了 ${this.session.steps} 签（最佳 ${best} 签），\n消除了 ${TOTAL_CELLS} 颗水果！`,
                 [
                     { label: '再玩本关', primary: false, onClick: () => this.startLevel(this.level) },
-                    { label: '下一关', primary: true, onClick: () => this.startLevel(this.level + 1) },
+                    { label: last ? '选择关卡' : '下一关', primary: true, onClick: () => this.continueAfterWin() },
                 ],
                 'POS',
             );
@@ -1195,7 +1213,13 @@ export class GameApp extends Component {
         });
     }
 
-    private showLevelPicker(): void {
+    private continueAfterWin(): void {
+        const last = this.level === LEVEL_COUNT - 1;
+        this.startLevel(this.saves.data.currentLevel);
+        if (last) this.showLevelPicker();
+    }
+
+    private showLevelPicker(upgraded = false): void {
         this.highlightMove(this.guide);
         this.prepareDialog(744, 1080, 56);
         buildLevelPicker(this.dialogCard, this.assets, this.saves.data, this.bindPress.bind(this), level => {
@@ -1204,7 +1228,7 @@ export class GameApp extends Component {
                 NativeBridge.haptic('light');
                 this.startLevel(level);
             }
-        }, () => this.closeDialog());
+        }, () => this.closeDialog(), upgraded);
         this.animateDialog();
     }
 

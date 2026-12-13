@@ -16,7 +16,10 @@ export function analyze(board) {
         const key = b + s;
         const known = memo.get(key);
         if (known) return known;
-        if (engine.remainingCount(b) === 0) return { p: s ? 0 : 1, min: s ? Infinity : 0 };
+        if (engine.remainingCount(b) === 0) return { p: s ? 0 : 1, min: s ? Infinity : 0, turns: [0, 0], carry: 0, peak: 0, blanks: 0 };
+        // Minima over ALL winning routes, independent of the hint solver.
+        const turns = [Infinity, Infinity];
+        let carry = Infinity, peak = Infinity, blanks = Infinity;
         let total = 0, wins = 0, min = Infinity;
         for (let m = 0; m < TOTAL_MOVES; m++) {
             const r = simulateMove(b, s, m);
@@ -26,16 +29,24 @@ export function analyze(board) {
             total += weight;
             wins += weight * child.p;
             min = Math.min(min, 1 + child.min);
-            if (b === board && child.p > 0) {
+            if (!child.p) continue;
+            const axis = m < 12 ? 0 : 1;
+            for (let prev = 0; prev < 2; prev++) {
+                turns[prev] = Math.min(turns[prev], child.turns[axis] + Number(prev !== axis));
+            }
+            carry = Math.min(carry, child.carry + Number(r.stack.length > 0));
+            peak = Math.min(peak, Math.max(r.peak, child.peak));
+            blanks = Math.min(blanks, child.blanks + Number(r.combos === 0));
+            if (b === board) {
                 openings.push(m);
                 if (r.combos === 2) doubles.push(m);
             }
         }
-        const result = { p: total ? wins / total : 0, min };
+        const result = { p: total ? wins / total : 0, min, turns, carry, peak, blanks };
         memo.set(key, result);
         return result;
     }
-    const { p, min } = visit(board, '');
+    const { p, min, turns, carry, peak: minPeak, blanks } = visit(board, '');
     const route = solver.solveBoard(board, '', 2200);
     let peak = 0, chain = 0, b = board, s = '';
     for (const m of route ?? []) {
@@ -45,5 +56,5 @@ export function analyze(board) {
         b = r.board;
         s = r.stack;
     }
-    return { board, openings, doubles, min, p, score: -Math.log2(p), route, peak, chain, states: memo.size };
+    return { board, openings, doubles, min, turns: Math.min(...turns), carry, minPeak, blanks, p, score: -Math.log2(p), route, peak, chain, states: memo.size };
 }
