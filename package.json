@@ -1,0 +1,13 @@
+{
+  "name": "yichuandaodi",
+  "uuid": "5f6e8d20-4c91-4b3e-9a12-7c8f10d24e01",
+  "creator": {
+    "version": "3.8.8"
+  },
+  "scripts": {
+    "levels": "node --experimental-strip-types tools/report.mjs",
+    "levels:build": "node --experimental-strip-types tools/generate.mjs --write",
+    "test": "node --experimental-strip-types tools/test.mjs && node --experimental-strip-types tools/report.mjs --check"
+  },
+  "dependencies": {}
+}

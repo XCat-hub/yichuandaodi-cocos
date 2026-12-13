@@ -1,0 +1,18 @@
+# Cocos Creator
+library/
+temp/
+local/
+build/
+profiles/
+native/engine/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.log

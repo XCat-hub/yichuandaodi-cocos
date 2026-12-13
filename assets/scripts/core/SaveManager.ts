@@ -1,0 +1,117 @@
+import { GameSession, validResume } from './GameSession';
+import type { ResumeState } from './GameSession';
+
+export interface SaveData {
+    currentLevel: number;
+    unlockedLevel: number;
+    soundEnabled: boolean;
+    bestMoves: Record<number, number>;
+    resume: ResumeState | null;
+    paused?: Record<number, ResumeState>;
+}
+
+interface StoragePort {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+const KEY = 'yichuandaodi_save_v2';
+const LEGACY = 'yichuandaodi_save_v1';
+
+function validLevel(value: number): boolean {
+    return Number.isSafeInteger(value) && value >= 0 && value < 0x7fffffff;
+}
+
+function decode(data: Partial<SaveData>, legacy: boolean): SaveData {
+    const current = validLevel(data.currentLevel!) ? data.currentLevel! : 0;
+    const unlockedLevel = Math.max(current, validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0);
+    const bestMoves: Record<number, number> = {};
+    if (data.bestMoves && typeof data.bestMoves === 'object' && !Array.isArray(data.bestMoves)) {
+        for (const key of Object.keys(data.bestMoves)) {
+            const index = Number(key);
+            const n = data.bestMoves[index];
+            if (String(index) === key && validLevel(index) && index <= unlockedLevel &&
+                Number.isInteger(n) && n >= 6 && n <= 11) bestMoves[index] = n;
+        }
+    }
+    // v1 recorded the unlock but left currentLevel on the completed board.
+    const currentLevel = legacy && !data.resume && bestMoves[current] && unlockedLevel > current
+        ? unlockedLevel : current;
+    const save: SaveData = {
+        currentLevel, unlockedLevel, bestMoves,
+        soundEnabled: typeof data.soundEnabled === 'boolean' ? data.soundEnabled : true,
+        resume: validResume(data.resume, currentLevel),
+    };
+    if (data.paused && typeof data.paused === 'object' && !Array.isArray(data.paused)) {
+        for (const key of Object.keys(data.paused)) {
+            const index = Number(key);
+            if (String(index) !== key || !validLevel(index) || index > unlockedLevel || index === currentLevel) continue;
+            const state = validResume(data.paused[index], index);
+            if (state && state.history.length) (save.paused ??= {})[index] = state;
+        }
+    }
+    return save;
+}
+
+export class SaveManager {
+    readonly data: SaveData;
+    private storage: StoragePort;
+
+    constructor(storage: StoragePort) {
+        this.storage = storage;
+        const stored = this.read(KEY);
+        const old = stored ? null : this.read(LEGACY);
+        this.data = decode(stored || old || {}, !!old);
+        if (old) this.flush(); // Leave v1 intact for rollback.
+    }
+
+    private read(key: string): Partial<SaveData> | null {
+        try {
+            const raw = this.storage.getItem(key);
+            const value = raw && JSON.parse(raw);
+            return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+        } catch (err) {
+            console.warn('[SaveManager] Cannot read', key, err);
+            return null;
+        }
+    }
+
+    flush(): void {
+        try {
+            this.storage.setItem(KEY, JSON.stringify(this.data));
+        } catch (err) {
+            console.warn('[SaveManager] Cannot persist progress', err);
+        }
+    }
+
+    setSound(enabled: boolean): void {
+        this.data.soundEnabled = enabled;
+        this.flush();
+    }
+
+    sessionForLevel(level: number): GameSession | null {
+        if (!validLevel(level) || level > this.data.unlockedLevel) return null;
+        const resume = level === this.data.currentLevel ? this.data.resume : this.data.paused?.[level];
+        return new GameSession(level, resume);
+    }
+
+    commit(session: GameSession): void {
+        const level = session.level;
+        const won = session.status === 'won';
+        // Keep only unfinished boards with moves. Resetting the active level discards its history.
+        const previous = this.data.resume;
+        if (previous && previous.level !== level && previous.history.length) {
+            (this.data.paused ??= {})[previous.level] = previous;
+        }
+        if (this.data.paused) delete this.data.paused[level];
+        if (won) {
+            const best = this.data.bestMoves[level];
+            this.data.bestMoves[level] = best ? Math.min(best, session.steps) : session.steps;
+        }
+        this.data.currentLevel = won ? level + 1 : level;
+        this.data.unlockedLevel = Math.max(this.data.unlockedLevel, this.data.currentLevel);
+        this.data.resume = won ? this.data.paused?.[level + 1] ?? null : session.checkpoint();
+        if (won && this.data.paused) delete this.data.paused[level + 1];
+        this.flush();
+    }
+}

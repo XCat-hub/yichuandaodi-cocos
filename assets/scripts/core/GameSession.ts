@@ -1,0 +1,86 @@
+import { MAX_STACK, remainingCount, simulateMove, TOTAL_MOVES } from './GameEngine';
+import type { Pickup, Position } from './GameEngine';
+import { getLevelBoard } from './LevelManager';
+import { solveBoard } from './LevelSolver';
+
+export interface ResumeState extends Position {
+    level: number;
+    history: Position[];
+}
+
+export function outcome(state: Position): 'playing' | 'won' | 'lost' {
+    if (state.stack.length >= MAX_STACK) return 'lost';
+    if (remainingCount(state.board)) return 'playing';
+    return state.stack ? 'lost' : 'won';
+}
+
+/** Only accept snapshots reachable from this edition's initial board, one full move at a time. */
+export function validResume(value: unknown, level: number): ResumeState | null {
+    const r = value as ResumeState;
+    if (!r || r.level !== level || !Array.isArray(r.history) || r.history.length > 10) return null;
+    // Each move removes a row or column. At most 5 of each can be gone before the last move.
+    let prev: Position = { board: getLevelBoard(level), stack: '' };
+    for (const [i, state] of [...r.history, r].entries()) {
+        if (!state || typeof state.board !== 'string' || typeof state.stack !== 'string' ||
+            state.board.length !== prev.board.length || outcome(state) !== 'playing') return null;
+        if (i === 0) {
+            if (state.board !== prev.board || state.stack !== '') return null;
+        } else {
+            let found = false;
+            for (let m = 0; m < TOTAL_MOVES; m++) {
+                const next = simulateMove(prev.board, prev.stack, m);
+                if (next && next.board === state.board && next.stack === state.stack) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return null;
+        }
+        prev = state;
+    }
+    return r;
+}
+
+/** The view animates a committed move, never a partially saved position. */
+export class GameSession {
+    readonly level: number;
+    private history: Position[];
+    private current: Position;
+
+    constructor(level: number, resume?: ResumeState | null) {
+        this.level = level;
+        this.history = resume ? resume.history.slice() : [];
+        this.current = { board: resume ? resume.board : getLevelBoard(level), stack: resume ? resume.stack : '' };
+    }
+
+    get position(): Readonly<Position> { return this.current; }
+    get steps(): number { return this.history.length; }
+    get status() { return outcome(this.current); }
+
+    play(move: number, frames?: Pickup[]): boolean {
+        if (this.status !== 'playing') return false;
+        const result = simulateMove(this.current.board, this.current.stack, move, frames);
+        if (!result) return false;
+        this.history.push(this.current);
+        this.current = { board: result.board, stack: result.stack };
+        return true;
+    }
+
+    undo(): boolean {
+        if (this.status === 'won' || !this.history.length) return false;
+        this.current = this.history.pop()!;
+        return true;
+    }
+
+    hint(): number {
+        const path = solveBoard(this.current.board, this.current.stack, 2200);
+        return path && path.length ? path[0] : -1;
+    }
+
+    checkpoint(): ResumeState | null {
+        if (this.status === 'won') return null;
+        const count = this.steps - (this.status === 'lost' ? 1 : 0);
+        const position = this.history[count] || this.current;
+        return { level: this.level, ...position, history: this.history.slice(0, count) };
+    }
+}
