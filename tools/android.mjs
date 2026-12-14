@@ -81,10 +81,15 @@ function readSettings() {
 
 const options = ['name', 'platform', 'buildPath', 'debug', 'outputName', 'scenes', 'packages', 'md5Cache', 'sourceMaps'];
 
-// 应用模块名取工程名，Creator 会把模板里的 CocosGame 换成项目名称。
+// 应用模块名取 project(':app').name；项目名含中文时 Creator 会保留 CocosGame 而只改 rootProject.name。
 function appModule() {
     const settings = readFileSync(dir + '/proj/settings.gradle', 'utf8');
-    return settings.match(/rootProject\.name\s*=\s*["']([^"']+)["']/)?.[1] ?? 'CocosGame';
+    const appName = settings.match(/project\(\s*['"]:app['"]\s*\)\.name\s*=\s*["']([^"']+)["']/)?.[1];
+    if (appName) return appName;
+    if (/project\(\s*['"]:app['"]\s*\)\.name\s*=\s*rootProject\.name/.test(settings)) {
+        return settings.match(/rootProject\.name\s*=\s*["']([^"']+)["']/)?.[1] ?? 'CocosGame';
+    }
+    return 'app';
 }
 
 
@@ -127,7 +132,8 @@ function main() {
         { cwd: dir + '/proj', stdio: 'inherit', shell: win });
     if (gradle.error) throw gradle.error;
     if (gradle.status !== 0) throw Error('Gradle 构建失败：' + gradle.status);
-    console.log('APK 输出目录：' + dir + '/proj/build/' + module + '/outputs/apk/');
+    const outputDir = /^[_a-zA-Z0-9-]+$/.test(module) ? module : 'CocosGame';
+    console.log('APK 输出目录：' + dir + '/proj/build/' + outputDir + '/outputs/apk/');
 }
 
 try {

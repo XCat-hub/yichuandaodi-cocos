@@ -900,6 +900,14 @@ export class GameApp extends Component {
             }
         }
 
+        if (this.session.status === 'lost') {
+            await this.waitSec(0.18);
+            if (!this.isValid) return;
+        } else if (this.session.status === 'won') {
+            await this.waitSec(0.08);
+            if (!this.isValid) return;
+        }
+
         this.finishMove(combo);
     }
 
