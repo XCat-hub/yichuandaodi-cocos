@@ -12,6 +12,7 @@ import {
     KeyCode,
     Label,
     Node,
+    profiler,
     Sprite,
     sys,
     Tween,
@@ -174,6 +175,11 @@ export class GameApp extends Component {
     private gestureRow = -1;
     private gestureCol = -1;
     private gestureTouchId = -1;
+
+    onLoad(): void {
+        // Hide Cocos built-in FPS / GFX profiler overlay while keeping profiler & debug mode intact.
+        profiler?.hideStats();
+    }
 
     async start(): Promise<void> {
         this.debugMode = DEBUG || NativeBridge.isDebugBuild();

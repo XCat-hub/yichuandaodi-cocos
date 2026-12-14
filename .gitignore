@@ -16,3 +16,7 @@ yarn-error.log*
 .vscode/
 .idea/
 *.log
+
+# 本地构建临时产物
+.tmpbuild/
+NewProject/

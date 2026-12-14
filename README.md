@@ -52,7 +52,9 @@ npm test
 
 ## 更新 Android 安装包
 
-首次使用 Cocos Creator 3.8.8 构建 Android 工程，确认本机 SDK、NDK、包名与签名设置。后续修改脚本或关卡后，在项目根目录执行 `npm run android`。命令复用本机的 `build/android/cocos.compile.config.json`，重新导出 Android 资源、检查选关入口，再用 Gradle 构建 Debug 和 Release 两个 APK。默认使用 macOS 安装路径，可设置 `COCOS_CREATOR` 指定编辑器可执行文件。
+修改脚本或关卡后，在项目根目录执行 `npm run android`。命令会调用 Cocos Creator 3.8.8 重新导出 Android 资源、检查选关入口，再用 Gradle 构建 Debug 和 Release 两个 APK。
+
+编辑器按 `COCOS_CREATOR` 环境变量、`/Applications/Cocos/Creator/3.8.x`、`C:\Program Files\CocosDashboard\editors\Creator\3.8.x` 的顺序自动查找，取最新的 3.8.x。构建参数优先复用上次生成的 `build/android/cocos.compile.config.json`（包含本机 SDK、NDK、JDK 与签名设置）；首次构建没有该文件时，改用仓库内的 `tools/android.config.json`，并从 `ANDROID_HOME`、`JAVA_HOME` 查找本机 SDK、NDK（优先 r23）与 JDK 17。包名固定为 `com.yichuandaodi.game`，需要改签名或 SDK 时直接在 Creator 构建面板里设置一次，之后 `npm run android` 会沿用。
 
 只运行 Gradle 会重复打包上次导出的 `build/android/data`，无法带上最新 TypeScript 改动。输出目录为 `build/android/proj/build/CocosGame/outputs/apk/`。使用与已安装版本相同的签名进行覆盖安装，例如调试版可运行以下命令。
 
