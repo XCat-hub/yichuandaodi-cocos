@@ -55,9 +55,10 @@ import {
     createUINode,
     drawBambooStick,
     drawCirclePanel,
-    drawDashedSlot,
+    drawSlot,
+    drawActionButton,
     drawPanel,
-    drawPlaidBackground,
+    drawStall,
     hex,
 } from './view/DrawHelper';
 
@@ -95,7 +96,6 @@ interface ArrowRef {
 
 interface SlotRef {
     node: Node;
-    bg: Graphics;
     fruitNode: Node;
     fruitSprite: Sprite;
 }
@@ -120,11 +120,12 @@ export class GameApp extends Component {
     private dialogCard!: Node;
 
     // HUD refs
+    private header!: Node;
     private soundIcon!: Sprite;
     private levelLabel!: Label;
     private scoreLabel!: Label;
     private barFill!: Node;
-    private barMaxW = 310;
+    private readonly barMaxW = 252;
     private feedbackLabel!: Label;
     private countBg!: Node;
     private countLabel!: Label;
@@ -250,10 +251,7 @@ export class GameApp extends Component {
     }
 
     private buildSceneTree(): void {
-        // 1. Fullscreen tilted gingham background
-        this.bgNode = createUINode('BgLayer', this.node, 2200, 3200, 0, 0);
-        this.bgNode.setRotationFromEuler(0, 0, 9);
-        drawPlaidBackground(this.bgNode, 2400, 3400);
+        this.bgNode = createUINode('FruitStall', this.node, DESIGN_W, DESIGN_H);
 
         // 2. Wide-screen side decorations (shown on tablets/desktops)
         this.decorNode = createUINode('DecorLayer', this.node, 1600, 1600, 0, 0);
@@ -272,7 +270,8 @@ export class GameApp extends Component {
         this.tipLabel = createLabel('TipLabel', this.gameContainer, {
             text: '点击周围箭头，或在果盘上横滑、竖滑',
             size: 30,
-            color: '#91522e',
+            color: '#326655',
+            shrink: true,
             bold: true,
             w: 790,
             h: 44,
@@ -292,23 +291,26 @@ export class GameApp extends Component {
     }
 
     private buildHeader(): void {
+        this.header = createUINode('Header', this.gameContainer, DESIGN_W, DESIGN_H);
         // Help round button (CSS center 30.5, 45)
         const helpPos = cssToCocos(31, 45);
-        const helpBtn = createUINode('HelpBtn', this.gameContainer, 82, 82, helpPos.x, helpPos.y);
-        drawCirclePanel(helpBtn, 41, '#fff9eb', '#a8552a', 4, '#ae5d30', 6);
+        const helpBtn = createUINode('HelpBtn', this.header, 82, 82, helpPos.x, helpPos.y);
+        drawCirclePanel(helpBtn, 40, '#fffdf0', '#ce8751', 4, '#af643e', 6);
         createSprite('Icon', helpBtn, this.assets.get('icon_help'), 50, 50);
         this.bindPress(helpBtn, () => {
             if (!this.busy && !this.autoPlaying && !this.dialogOpen) this.showHelpDialog();
         });
 
-        // Logo (CSS center 210, 45)
-        const logoPos = cssToCocos(210, 45);
-        createSprite('Logo', this.gameContainer, this.assets.get('logo'), 580, 180, logoPos.x, logoPos.y);
+        const logoPos = cssToCocos(210, 44);
+        createSprite('Logo', this.header, this.assets.get('logo'), 432, 144, 56, logoPos.y);
+        const skewer = createSprite('Skewer', this.header, this.assets.get('skewer'), 150, 150, -220, logoPos.y);
+        skewer.node.setRotationFromEuler(0, 0, 9);
+        createSprite('Glint', this.header, this.assets.get('spark'), 44, 44, -272, logoPos.y + 34);
 
         // Sound round button (CSS center 389.5, 45)
         const soundPos = cssToCocos(389, 45);
-        const soundBtn = createUINode('SoundBtn', this.gameContainer, 82, 82, soundPos.x, soundPos.y);
-        drawCirclePanel(soundBtn, 41, '#fff9eb', '#a8552a', 4, '#ae5d30', 6);
+        const soundBtn = createUINode('SoundBtn', this.header, 82, 82, soundPos.x, soundPos.y);
+        drawCirclePanel(soundBtn, 40, '#fffdf0', '#ce8751', 4, '#af643e', 6);
         const iconName = this.audio.enabled ? 'icon_sound_on' : 'icon_sound_off';
         this.soundIcon = createSprite('Icon', soundBtn, this.assets.get(iconName), 50, 50).sprite;
         this.bindPress(soundBtn, () => {
@@ -326,44 +328,22 @@ export class GameApp extends Component {
         const pos = cssToCocos(210, 111.5);
         const row = createUINode('ProgressRow', this.gameContainer, 792, 86, pos.x, pos.y);
         drawPanel(row, {
-            w: 792,
-            h: 86,
-            r: 43,
-            fill: '#fff9e8',
-            border: '#ffc882',
-            borderWidth: 4,
-            bottomShadow: '#e3995355',
-            bottomShadowH: 6,
+            w: 792, h: 82, r: 38, fill: '#fffcef', border: '#e2a261',
+            borderWidth: 4, bottomShadow: '#47876540', bottomShadowH: 7,
+            insetBottom: '#ffe6b6', insetBottomH: 5,
         });
 
-        // Level pill on left
-        const pill = createUINode('LevelPill', row, 244, 86, -262, 0);
-        const panel = drawPanel(pill, {
-            w: 244,
-            h: 70,
-            r: 35,
-            fill: '#f66739',
-            insetBottom: '#d04a20',
-            insetBottomH: 6,
-            topHighlight: '#ff9c6e',
+        const pill = createUINode('LevelPill', row, 212, 86, -286, 0);
+        drawPanel(pill, {
+            w: 198, h: 66, r: 33, fill: '#ff6748',
+            insetBottom: '#de4933', insetBottomH: 6, topHighlight: '#ffa27a',
         });
         this.levelLabel = createLabel('LevelText', pill, {
-            text: '第 1 关',
-            size: 30,
-            color: '#ffffff',
-            x: -48,
-            w: 130,
-            h: 50,
-            shrink: true,
-            outlineColor: '#c74220',
-            outlineWidth: 2,
+            text: '第 1 关', size: 34, color: '#ffffff', x: -14, w: 142, h: 50,
+            shrink: true, outlineColor: '#cb4026', outlineWidth: 2,
         }).label;
-        panel.fillColor = hex('#ffffff88');
-        panel.roundRect(22, -15, 3, 34, 1.5);
-        panel.fill();
-        createLabel('ChooseLevel', pill, {
-            text: '选关', size: 27, color: '#ffffff', x: 68, y: 2, w: 80, h: 46,
-        });
+        createSprite('ChooseLevel', pill, this.assets.get('icon_arrow'), 26, 26, 64, 0)
+            .node.setRotationFromEuler(0, 0, -90);
         this.bindPress(pill, () => {
             if (!this.busy && !this.autoPlaying && !this.dialogOpen) this.showLevelPicker();
         });
@@ -375,14 +355,13 @@ export class GameApp extends Component {
             color: '#713621',
             w: 140,
             h: 50,
-            x: -62,
+            x: -98,
         });
 
         // Track + green fill bar
-        this.barMaxW = 224;
-        const trackX = 132;
+        const trackX = 114;
         const track = createUINode('Track', row, this.barMaxW, 30, trackX, 0);
-        drawPanel(track, { w: this.barMaxW, h: 30, r: 15, fill: '#f1d5aa', border: '#d9b583', borderWidth: 2 });
+        drawPanel(track, { w: this.barMaxW, h: 30, r: 15, fill: '#f3dab0', border: '#e2b97d', borderWidth: 2 });
 
         this.barFill = createUINode('BarFill', track, 0, 26, -this.barMaxW * 0.5, 0);
         this.barFill.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
@@ -401,34 +380,13 @@ export class GameApp extends Component {
     private buildBoard(): void {
         const boardPos = cssToCocos(210, 342);
         const boardNode = createUINode('Board', this.gameContainer, 800, 800, boardPos.x, boardPos.y);
-        drawPanel(boardNode, {
-            w: 800,
-            h: 800,
-            r: 86,
-            fill: '#ffc16b',
-            border: '#9d4923',
-            borderWidth: 6,
-            bottomShadow: '#cb6b30',
-            bottomShadowH: 14,
-            dropShadow: '#96452255',
-            dropShadowY: 22,
-            topHighlight: '#fff1b6',
-            insetBottom: '#f7a14b',
-            insetBottomH: 10,
-        });
-
-        // Inner grid (672x672, inset 64)
-        this.gridNode = createUINode('Grid', boardNode, 672, 672, 0, 0);
-        drawPanel(this.gridNode, {
-            w: 672,
-            h: 672,
-            r: 40,
-            fill: '#fff0cc',
-            border: '#d69754',
-            borderWidth: 4,
-            bottomShadow: '#ffe3a1',
-            bottomShadowH: 4,
-        });
+        const tray = this.assets.get('tray');
+        if (tray) {
+            createSprite('WoodTray', boardNode, tray, 832, 848, 0, -8);
+        } else {
+            drawPanel(boardNode, { w: 800, h: 800, r: 86, fill: '#ffcc84' });
+        }
+        this.gridNode = createUINode('Grid', boardNode, 672, 672);
 
         // 36 cells (6x6, each 112x112)
         this.cells = [];
@@ -442,7 +400,7 @@ export class GameApp extends Component {
             const cellNode = createUINode(`Cell_${i}`, this.gridNode, 112, 112, x, y);
             const bg = cellNode.addComponent(Graphics);
 
-            const { node: fruitNode, sprite: fruitSprite } = createSprite('Fruit', cellNode, null, 108, 108);
+            const { node: fruitNode, sprite: fruitSprite } = createSprite('Fruit', cellNode, null, 98, 98);
             const ref: CellRef = { node: cellNode, bg, fruitNode, fruitSprite, isAlt, lit: false };
             this.drawCellBg(ref);
             this.cells.push(ref);
@@ -459,11 +417,9 @@ export class GameApp extends Component {
         const rotations = [0, 180, -90, 90]; // right, left, down, up (Cocos CCW)
         for (let m = 0; m < TOTAL_MOVES; m++) {
             const d = Math.floor(m / 6);
-            const a = 60 + (m % 6) * 56; // CSS coords inside 400x400 board
-            const bxCss = [14, 386, a, a][d];
-            const byCss = [a, a, 14, 386][d];
-            const x = (bxCss - 200) * 2;
-            const y = (200 - byCss) * 2;
+            const offset = -280 + (m % 6) * 112;
+            const x = [-370, 370, offset, offset][d];
+            const y = [-offset, -offset, 370, -370][d];
 
             const arrowNode = createUINode(`Arrow_${m}`, boardNode, 80, 80, x, y);
             const bg = arrowNode.addComponent(Graphics);
@@ -472,11 +428,11 @@ export class GameApp extends Component {
                 'Icon',
                 arrowNode,
                 this.assets.get('icon_arrow'),
-                42,
-                42,
+                40,
+                40,
                 0,
                 0,
-                '#b45a26',
+                '#b55d2c',
             );
             iconNode.setRotationFromEuler(0, 0, rotations[d]);
 
@@ -502,21 +458,24 @@ export class GameApp extends Component {
         const g = cell.bg;
         g.clear();
         if (cell.lit) {
-            g.fillColor = hex('#ffcf4d');
-            g.roundRect(-55, -55, 110, 110, 26);
+            g.fillColor = hex('#ffb838');
+            g.roundRect(-56, -55, 112, 110, 24);
             g.fill();
-            g.strokeColor = hex('#fffbbe');
-            g.lineWidth = 4;
-            g.roundRect(-53, -53, 106, 106, 24);
-            g.stroke();
+            g.fillColor = hex('#ffef7f');
+            g.roundRect(-51, -50, 102, 100, 21);
+            g.fill();
         } else if (cell.isAlt) {
-            g.fillColor = hex('#ffdfaa85');
-            g.roundRect(-55, -55, 110, 110, 26);
+            g.fillColor = hex('#ffdda87d');
+            g.roundRect(-55, -55, 110, 110, 24);
             g.fill();
         }
-        // Center peg dot
-        g.fillColor = hex('#e8bc83');
-        g.circle(0, 0, 7);
+        if (cell.fruitNode.active) {
+            g.fillColor = hex('#a14c1926');
+            g.ellipse(0, -39, 32, 9);
+        } else {
+            g.fillColor = hex('#eac994');
+            g.circle(0, 0, 6);
+        }
         g.fill();
     }
 
@@ -524,44 +483,27 @@ export class GameApp extends Component {
         const pos = cssToCocos(210, 622.5);
         const rack = createUINode('Rack', this.gameContainer, 800, 218, pos.x, pos.y);
         drawPanel(rack, {
-            w: 800,
-            h: 218,
-            r: 52,
-            fill: '#fffaf0',
-            border: '#b16230',
-            borderWidth: 5,
-            bottomShadow: '#ce7841',
-            bottomShadowH: 8,
-            dropShadow: '#af582428',
-            dropShadowY: 14,
-            insetBottom: '#ffdfa1',
-            insetBottomH: 10,
+            w: 800, h: 218, r: 52, fill: '#fffdf0', border: '#cd8248', borderWidth: 5,
+            bottomShadow: '#b97343', bottomShadowH: 8, dropShadow: '#45846742', dropShadowY: 15,
+            insetBottom: '#ffdf9f', insetBottomH: 10,
         });
 
-        // Header row inside rack
+        createSprite('SkewerIcon', rack, this.assets.get('skewer'), 64, 64, -332, 62);
         createLabel('RackTitle', rack, {
-            text: '我的竹签',
-            size: 34,
-            color: '#713621',
-            w: 160,
-            h: 46,
-            x: -292,
-            y: 66,
-            align: Label.HorizontalAlign.LEFT,
+            text: '竹签', size: 34, w: 100, h: 46, x: -249, y: 62,
         });
 
         this.feedbackLabel = createLabel('Feedback', rack, {
             text: '连续 3 个相同就消除',
             size: 28,
-            color: '#ac6437',
+            color: '#93532c',
             w: 390,
             h: 44,
             x: 6,
-            y: 66,
+            y: 62,
         }).label;
 
-        this.countBg = createUINode('CountBadge', rack, 128, 46, 298, 66);
-        drawPanel(this.countBg, { w: 128, h: 46, r: 23, fill: '#ffdfaa' });
+        this.countBg = createUINode('CountBadge', rack, 128, 48, 298, 62);
         this.countLabel = createLabel('CountText', this.countBg, {
             text: '0 / 7',
             size: 32,
@@ -579,89 +521,36 @@ export class GameApp extends Component {
         for (let i = 0; i < MAX_STACK; i++) {
             const x = -270 + i * 96;
             const slotNode = createUINode(`Slot_${i}`, stickArea, 86, 86, x, 0);
-            const bg = drawDashedSlot(slotNode, 43, false);
             const { node: fruitNode, sprite: fruitSprite } = createSprite('Fruit', slotNode, null, 96, 96);
-            this.slots.push({ node: slotNode, bg, fruitNode, fruitSprite });
+            this.slots.push({ node: slotNode, fruitNode, fruitSprite });
         }
     }
 
     private buildToolbar(): void {
         const y = cssToCocos(210, 722).y;
-        const defs: Array<{
-            id: string;
-            label: string;
-            icon: string;
-            fill: string;
-            inset: string;
-            highlight?: string;
-            cb: () => void;
-        }> = [
-            {
-                id: 'SelectLevelBtn',
-                label: '选关',
-                icon: 'grid',
-                fill: '#e4f5bb',
-                inset: '#badc79',
-                cb: () => this.showLevelPicker(),
-            },
-            {
-                id: 'UndoBtn',
-                label: '撤销',
-                icon: 'icon_undo',
-                fill: '#fff9eb',
-                inset: '#ffe2ab',
-                cb: () => this.undoMove(),
-            },
-            {
-                id: 'ResetBtn',
-                label: '重来',
-                icon: 'icon_reset',
-                fill: '#fff9eb',
-                inset: '#ffe2ab',
-                cb: () => this.startLevel(this.level),
-            },
-            {
-                id: 'HintBtn',
-                label: '提示',
-                icon: 'icon_hint',
-                fill: '#ffd659',
-                inset: '#ffac2a',
-                highlight: '#fff4b5',
-                cb: () => this.showHint(),
-            },
+        const defs: [string, string, string, () => void][] = [
+            ['SelectLevelBtn', '选关', 'icon_grid', () => this.showLevelPicker()],
+            ['UndoBtn', '撤销', 'icon_undo', () => this.undoMove()],
+            ['ResetBtn', '重来', 'icon_reset', () => this.startLevel(this.level)],
+            ['HintBtn', '提示', 'icon_hint', () => this.showHint()],
         ];
 
         const refs: ToolBtnRef[] = [];
-        for (const d of defs) {
-            const btn = createUINode(d.id, this.gameContainer, 186, 96, (refs.length - 1.5) * 202, y);
+        for (const [id, label, icon, action] of defs) {
+            const btn = createUINode(id, this.gameContainer, 186, 96, (refs.length - 1.5) * 202, y);
             const opacity = btn.addComponent(UIOpacity);
+            const hint = id === 'HintBtn';
             drawPanel(btn, {
-                w: 186,
-                h: 96,
-                r: 36,
-                fill: d.fill,
-                border: '#a8552a',
-                borderWidth: 4,
-                bottomShadow: '#ae5d30',
-                bottomShadowH: 6,
-                dropShadow: '#c4602426',
-                dropShadowY: 12,
-                insetBottom: d.inset,
-                insetBottomH: 6,
-                topHighlight: d.highlight,
+                w: 186, h: 94, r: 38, borderWidth: 4,
+                fill: hint ? '#ffdb58' : '#fffdf0', border: hint ? '#ca7026' : '#cb844d',
+                bottomShadow: hint ? '#b85e22' : '#ad6c41', bottomShadowH: 6,
+                dropShadow: '#45846742', dropShadowY: 13,
+                insetBottom: hint ? '#ffac2a' : '#ffdfab', insetBottomH: 8,
+                topHighlight: hint ? '#fff6b3' : undefined,
             });
-            if (d.icon === 'grid') {
-                const grid = btn.getComponent(Graphics)!;
-                grid.fillColor = hex('#52782a');
-                for (const x of [-64, -40]) {
-                    for (const y of [-19, 5]) grid.roundRect(x, y, 19, 19, 5);
-                }
-                grid.fill();
-            } else {
-                createSprite('Icon', btn, this.assets.get(d.icon), 46, 46, -44, 2);
-            }
+            createSprite('Icon', btn, this.assets.get(icon), 52, 52, -48, 2);
             createLabel('Text', btn, {
-                text: d.label,
+                text: label,
                 size: 34,
                 color: '#713621',
                 w: 110,
@@ -671,7 +560,7 @@ export class GameApp extends Component {
             });
             const ref: ToolBtnRef = { node: btn, opacity, disabled: false };
             this.bindPress(btn, () => {
-                if (!ref.disabled && !this.dialogOpen) d.cb();
+                if (!ref.disabled && !this.dialogOpen) action();
             });
             refs.push(ref);
         }
@@ -710,6 +599,7 @@ export class GameApp extends Component {
         const availW = safe.width > 0 ? safe.width : vis.width;
         const availH = safe.height > 0 ? safe.height : vis.height;
 
+        if (availW <= 12 || availH <= 12) return;
         const designH = this.debugMode ? DESIGN_H + DEBUG_BAR_EXTRA_H : DESIGN_H;
         const scale = Math.min((availW - 12) / DESIGN_W, (availH - 12) / designH, 1.32);
         const centerOffsetX = safe.width > 0 ? safe.x + safe.width * 0.5 - vis.width * 0.5 : 0;
@@ -721,8 +611,29 @@ export class GameApp extends Component {
         this.dialogCard.setScale(scale, scale, 1);
         this.dialogCard.setPosition(centerOffsetX, centerOffsetY, 0);
 
-        // Rebuild side floating fruit decorations on wide screens (iPad / desktop preview)
+        const top = this.gameContainer.position.y + DESIGN_H * scale / 2;
+        const hem = Math.min(top + 72 * scale, vis.height / 2 - 52 * scale);
+        drawStall(this.bgNode, vis.width, vis.height, scale, hem);
+
+        const spare = Math.max(0, availH / scale - designH);
+        this.header.setPosition(0, Math.min(30, spare * 0.1), 0);
+
+        this.decorNode.destroyAllChildren();
         this.decorNode.removeAllChildren();
+        // Only use free space below the controls, including the debug bar on test builds.
+        const bottomGap = vis.height / 2 + centerOffsetY - designH * scale / 2;
+        const flowerHeight = Math.min(128 * scale, bottomGap * 0.9);
+        if (flowerHeight > 38 * scale) {
+            const width = flowerHeight * 16 / 9;
+            for (const side of [-1, 1]) {
+                const x = side * (vis.width - width) / 2;
+                const y = (flowerHeight - vis.height) / 2;
+                createSprite('Blossom', this.decorNode, this.assets.get('blossom'), width, flowerHeight, x, y)
+                    .node.setScale(-side, 1, 1);
+            }
+        }
+
+        // Rebuild side floating fruit decorations on wide screens (iPad / desktop preview)
         if (vis.width / scale < 1220) return;
 
         const items: Array<[string, number, number, number, number]> = [
@@ -801,10 +712,12 @@ export class GameApp extends Component {
         for (let i = 0; i < TOTAL_CELLS; i++) {
             const ch = this.board[i];
             const cell = this.cells[i];
-            if (ch === '.') {
-                cell.fruitNode.active = false;
-            } else {
-                cell.fruitNode.active = true;
+            const occupied = ch !== '.';
+            if (cell.fruitNode.active !== occupied) {
+                cell.fruitNode.active = occupied;
+                this.drawCellBg(cell);
+            }
+            if (occupied) {
                 cell.fruitSprite.spriteFrame = this.assets.get(ch);
                 cell.fruitNode.setScale(1, 1, 1);
             }
@@ -843,21 +756,20 @@ export class GameApp extends Component {
         for (let i = 0; i < MAX_STACK; i++) {
             const slot = this.slots[i];
             const ch = stack[i];
+            drawSlot(slot.node, !!ch);
             if (ch) {
                 slot.fruitNode.active = true;
                 slot.fruitNode.setScale(1, 1, 1);
                 slot.fruitSprite.spriteFrame = this.assets.get(ch);
-                drawDashedSlot(slot.node, 43, true);
             } else {
                 slot.fruitNode.active = false;
-                drawDashedSlot(slot.node, 43, false);
             }
         }
 
         this.countLabel.string = `${stack.length} / ${MAX_STACK}`;
         const warn = stack.length >= 5;
-        drawPanel(this.countBg, { w: 128, h: 46, r: 23, fill: warn ? '#ec502b' : '#ffdfaa' });
-        this.countLabel.color = hex(warn ? '#ffffff' : '#713621');
+        drawPanel(this.countBg, { w: 128, h: 46, r: 23, fill: warn ? '#e94839' : '#d9f4d7' });
+        this.countLabel.color = hex(warn ? '#ffffff' : '#317148');
 
         // Progress bar
         const cleared = clearedCount(board, stack);
@@ -867,10 +779,10 @@ export class GameApp extends Component {
         g.clear();
         if (fillW > 4) {
             const r = Math.min(13, fillW * 0.5);
-            g.fillColor = hex('#8dca31');
+            g.fillColor = hex('#45b566');
             g.roundRect(0, -13, fillW, 26, r);
             g.fill();
-            g.fillColor = hex('#bada46');
+            g.fillColor = hex('#91df64');
             g.roundRect(2, 0, Math.max(0, fillW - 4), 10, Math.min(5, r));
             g.fill();
         }
@@ -913,7 +825,7 @@ export class GameApp extends Component {
                 Tween.stopAllByTarget(arr.node);
                 arr.node.setScale(1, 1, 1);
                 if (isHot) {
-                    drawCirclePanel(arr.node, 38, '#f8632b', '#ff9d62', 3, '#b93c1b', 4);
+                    drawCirclePanel(arr.node, 34, '#ff5339', '#fffcef', 5, '#bd512d', 5);
                     arr.icon.color = hex('#ffffff');
                     tween(arr.node)
                         .repeatForever(
@@ -923,7 +835,7 @@ export class GameApp extends Component {
                         )
                         .start();
                 } else {
-                    arr.icon.color = hex('#b45a26');
+                    arr.icon.color = hex('#b55d2c');
                 }
             }
         }
@@ -990,7 +902,7 @@ export class GameApp extends Component {
                     { label: '重来', primary: false, onClick: () => this.startLevel(this.level) },
                     { label: '撤销一步', primary: true, onClick: () => this.undoMove() },
                 ],
-                'G',
+                'B',
             );
         } else if (this.session.status === 'won') {
             this.autoPlaying = false;
@@ -1031,6 +943,7 @@ export class GameApp extends Component {
         const p1 = new Vec3((p0.x + p2.x) * 0.5, (p0.y + p2.y) * 0.5 + 88, 0);
 
         cell.fruitNode.active = false;
+        this.drawCellBg(cell);
         const { node: flyNode } = createSprite('FlyFruit', this.fxLayer, this.assets.get(fruit), 104, 104, p0.x, p0.y);
 
         return new Promise((resolve) => {
@@ -1084,6 +997,7 @@ export class GameApp extends Component {
         tween(popOp).delay(0.28).to(0.44, { opacity: 0 }).start();
 
         const dotColors = ['#ffa020', '#ff6b58', '#a6d832'];
+        const spark = this.assets.get('spark');
         const dotSf = this.assets.get('dot');
         for (let n = occupied - 3; n < occupied; n++) {
             const slot = this.slots[n];
@@ -1096,7 +1010,9 @@ export class GameApp extends Component {
             const center = this.worldToFx(slot.node);
             for (let j = 0; j < 7; j++) {
                 const angle = (j * Math.PI * 2) / 7;
-                const { node: dot } = createSprite('BurstDot', this.fxLayer, dotSf, 20, 20, center.x, center.y, dotColors[j % 3]);
+                const { node: dot } = j % 3 === 0
+                    ? createSprite('BurstStar', this.fxLayer, spark, 40, 40, center.x, center.y)
+                    : createSprite('BurstDot', this.fxLayer, dotSf, 18, 18, center.x, center.y, dotColors[(n + j) % dotColors.length]);
                 const op = dot.addComponent(UIOpacity);
                 dot.setScale(0.6, 0.6, 1);
                 tween(dot)
@@ -1191,7 +1107,7 @@ export class GameApp extends Component {
         const bw = Math.max(2600, vis.width + 400);
         const bh = Math.max(3200, vis.height + 400);
         this.dialogBackdrop.clear();
-        this.dialogBackdrop.fillColor = hex('#4a200d96');
+        this.dialogBackdrop.fillColor = hex('#253b36a6');
         this.dialogBackdrop.rect(-bw * 0.5, -bh * 0.5, bw, bh);
         this.dialogBackdrop.fill();
 
@@ -1203,8 +1119,8 @@ export class GameApp extends Component {
             w: cardW,
             h: cardH,
             r: radius,
-            fill: '#fff7de',
-            border: '#a85829',
+            fill: '#fffbed',
+            border: '#cf8248',
             borderWidth: 6,
             bottomShadow: '#ad5d32',
             bottomShadowH: 12,
@@ -1258,8 +1174,16 @@ export class GameApp extends Component {
         const gap = leftAlign ? 128 : 134;
         chars.forEach((ch, idx) => {
             const x = (idx - (chars.length - 1) * 0.5) * gap;
-            createSprite(`Art_${idx}`, this.dialogCard, this.assets.get(ch), artSize, artSize, x, artY);
+            const side = Math.sign(x);
+            const art = createSprite(`Art_${idx}`, this.dialogCard, this.assets.get(ch), artSize, artSize, x, artY - Math.abs(side) * 12);
+            art.node.setRotationFromEuler(0, 0, -side * 12);
         });
+
+        for (const dir of [-1, 1]) {
+            const x = dir * ((chars.length - 1) * gap / 2 + 100);
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 50, 50, x, artY + 22);
+            createSprite('Twinkle', this.dialogCard, this.assets.get('spark'), 30, 30, x + dir * 22, artY - 18);
+        }
 
         // Heading
         const headingY = artY - (leftAlign ? 104 : 108);
@@ -1310,17 +1234,7 @@ export class GameApp extends Component {
         buttons.forEach((b, idx) => {
             const x = buttons.length === 1 ? 0 : idx === 0 ? -158 : 158;
             const btnNode = createUINode(`Option_${idx}`, this.dialogCard, btnW, 96, x, btnY);
-            drawPanel(btnNode, {
-                w: btnW,
-                h: 96,
-                r: 34,
-                fill: b.primary ? '#f56537' : '#ffe6ae',
-                border: '#ac4216',
-                borderWidth: 4,
-                bottomShadow: '#ab4d21',
-                bottomShadowH: 8,
-                topHighlight: b.primary ? '#ff9d6b' : '#fff4d4',
-            });
+            drawActionButton(btnNode, btnW, b.primary);
             createLabel('Text', btnNode, {
                 text: b.label,
                 size: 36,

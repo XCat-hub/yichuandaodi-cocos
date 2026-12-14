@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="320" height="180" viewBox="0 0 160 90">
+  <defs>
+    <linearGradient id="leaf" x2=".25" y2="1">
+      <stop stop-color="#c8ef61"/><stop offset="1" stop-color="#65bd5c"/>
+    </linearGradient>
+    <g id="sprig">
+      <path d="M0 0Q-46-24-3-70Q34-41 0 0" stroke="#58a75c" stroke-width="2" fill="url(#leaf)"/>
+      <path d="M0 0Q-8-20-4-48Q-2-23 0 0" fill="#5da857"/>
+      <path d="M-11-48L-14-40" stroke="#edff9d" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g id="flower">
+      <path d="M-7-12C-5-29 12-24 10-10C26-14 28 6 13 6C24 21 4 28 0 13C-8 28-26 16-13 5C-31 2-23-19-7-12Z" fill="#abb469" opacity=".55" transform="translate(0 3)"/>
+      <path d="M-7-12C-5-29 12-24 10-10C26-14 28 6 13 6C24 21 4 28 0 13C-8 28-26 16-13 5C-31 2-23-19-7-12Z" fill="#fffdf0" stroke="#f0cc79" stroke-width="1"/>
+      <circle r="9" fill="#ffa325"/><circle r="7" cy="-1" fill="#ffcf32"/><ellipse rx="3" ry="2" cx="-2" cy="-4" fill="#fff69e"/>
+    </g>
+  </defs>
+  <use xlink:href="#sprig" transform="translate(7 88) rotate(2) scale(1.2)"/>
+  <use xlink:href="#sprig" transform="translate(40 95) rotate(33) scale(.99)"/>
+  <use xlink:href="#sprig" transform="translate(89 104) rotate(58) scale(.81)"/>
+  <use xlink:href="#sprig" transform="translate(34 103) rotate(69) scale(1.05)"/>
+  <use xlink:href="#sprig" transform="translate(8 91) rotate(66) scale(.65)"/>
+  <use xlink:href="#flower" transform="translate(26 54) rotate(-17)"/>
+  <use xlink:href="#flower" transform="translate(82 76) rotate(30) scale(.62)"/>
+  <use xlink:href="#flower" transform="translate(106 42) rotate(12) scale(.36)"/>
+</svg>

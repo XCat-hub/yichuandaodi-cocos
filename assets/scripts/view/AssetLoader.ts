@@ -2,7 +2,7 @@ import { ImageAsset, resources, SpriteFrame, Texture2D } from 'cc';
 
 const EXPECTED_TEXTURES = [
     'S', 'O', 'P', 'B', 'G',
-    'leaf', 'spark', 'logo', 'dot',
+    'leaf', 'spark', 'logo', 'dot', 'skewer', 'tray', 'blossom', 'icon_grid',
     'icon_help', 'icon_sound_on', 'icon_sound_off',
     'icon_undo', 'icon_reset', 'icon_hint', 'icon_arrow',
 ];

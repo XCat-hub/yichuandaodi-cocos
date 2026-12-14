@@ -2,7 +2,7 @@ import { Node } from 'cc';
 import { CAMPAIGN } from '../core/Campaign';
 import type { SaveData } from '../core/SaveManager';
 import type { AssetLoader } from './AssetLoader';
-import { createLabel, createSprite, createUINode, drawCirclePanel, drawPanel, hex } from './DrawHelper';
+import { createLabel, createSprite, createUINode, drawActionButton, drawCirclePanel, drawPanel, hex } from './DrawHelper';
 
 const COLUMNS = 4;
 
@@ -17,10 +17,10 @@ export function buildLevelPicker(
 ): void {
     const { currentLevel, unlockedLevel } = save;
 
-    createSprite('Strawberry', card, assets.get('S'), 92, 92, -282, 470);
+    createSprite('Skewer', card, assets.get('skewer'), 106, 106, -282, 470);
     createLabel('Title', card, { text: '选择关卡', size: 48, w: 420, y: 470 });
     const dismiss = createUINode('Close', card, 92, 92, 282, 470);
-    drawCirclePanel(dismiss, 38, '#ffe6ae', '#a85829', 4, '#ad5d32', 5);
+    drawCirclePanel(dismiss, 38, '#fff2cf', '#d7874a', 4, '#bd7341', 5);
     createLabel('Cross', dismiss, { text: '×', size: 52, w: 74, y: 2 });
     bindPress(dismiss, close);
 
@@ -28,10 +28,7 @@ export function buildLevelPicker(
         text: upgraded ? '新版共 20 关，建议从第 1 关重新体验' : '切换关卡会自动保留进度', size: 27, w: 666, h: 46, y: -350, color: '#934e25', shrink: true,
     }).label;
     const latest = createUINode('Latest', card, 560, 96, 0, -446);
-    drawPanel(latest, {
-        w: 560, h: 96, r: 40, fill: '#f56537', border: '#ac4216', borderWidth: 4,
-        bottomShadow: '#ab4d21', bottomShadowH: 8, topHighlight: '#ff9d6b',
-    });
+    drawActionButton(latest, 560, true);
     createLabel('Text', latest, {
         text: `继续第 ${unlockedLevel + 1} 关`, size: 36, color: '#ffffff', w: 516, shrink: true,
     });
@@ -50,18 +47,18 @@ export function buildLevelPicker(
         const x = (level % COLUMNS - 1.5) * 170;
         const y = 256 - Math.floor(level / COLUMNS) * 130;
         const tile = createUINode(`Level_${level + 1}`, card, 150, 108, x, y);
-        const border = locked ? '#ddc6a4' : current ? '#b94217' : best ? '#628631' : '#bc7022';
+        const border = locked ? '#e0d4bb' : current ? '#d0442c' : best ? '#51a676' : '#bc7022';
         const g = drawPanel(tile, {
-            w: 150, h: 108, r: 26, border, borderWidth: 3,
-            fill: locked ? '#f1e5ce' : current ? '#f56537' : best ? '#e4f5bb' : '#ffd659',
+            w: 150, h: 108, r: 30, border, borderWidth: 3,
+            fill: locked ? '#f3eddf' : current ? '#ff6546' : best ? '#d6f6cf' : '#ffd659',
             bottomShadow: locked ? undefined : border, bottomShadowH: 6,
         });
         createLabel('Number', tile, {
             text: String(level + 1), size: 40, w: 138, h: 54, y: 16, shrink: true,
-            color: locked ? '#9f896a' : current ? '#ffffff' : best ? '#3e631e' : '#713621',
+            color: locked ? '#89765d' : current ? '#ffffff' : best ? '#246445' : '#713621',
         });
         if (locked) {
-            g.strokeColor = g.fillColor = hex('#ac9576');
+            g.strokeColor = g.fillColor = hex('#b1a187');
             g.lineWidth = 4;
             g.arc(0, -22, 8, 0, Math.PI, true);
             g.stroke();
@@ -73,7 +70,7 @@ export function buildLevelPicker(
         const status = current ? '当前' : paused ? '继续' : best ? '最佳' : '挑战';
         createLabel('Status', tile, {
             text: best ? `${status} · ${best}签` : status, size: 23, w: 140, h: 36, y: -25,
-            color: current ? '#ffffff' : best ? '#476825' : '#713621', shrink: true,
+            color: current ? '#ffffff' : best ? '#2f6a4c' : '#713621', shrink: true,
         });
         bindPress(tile, () => select(level));
     }

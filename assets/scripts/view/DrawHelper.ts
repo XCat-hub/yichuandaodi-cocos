@@ -194,34 +194,23 @@ export function drawCirclePanel(
     return g;
 }
 
-/**
- * Draw a dashed circular slot on the bamboo skewer.
- */
-export function drawDashedSlot(node: Node, radius: number, filled: boolean): Graphics {
+/** The empty wells sit over the rod so a filled slot is easy to count. */
+export function drawSlot(node: Node, filled: boolean): void {
     const g = node.getComponent(Graphics) || node.addComponent(Graphics);
     g.clear();
-    g.fillColor = hex('#ffe0a455');
-    g.circle(0, 0, radius);
+    if (filled) return;
+    g.fillColor = hex('#fff1d8b0');
+    g.circle(0, 0, 42);
     g.fill();
-
-    if (!filled) {
-        g.strokeColor = hex('#dba25c');
-        g.lineWidth = 4;
-        const segments = 14;
-        const step = (Math.PI * 2) / segments;
-        for (let i = 0; i < segments; i++) {
-            const a0 = i * step;
-            const a1 = a0 + step * 0.56;
-            g.arc(0, 0, radius, a0, a1, true);
-            g.stroke();
-        }
+    g.strokeColor = hex('#dda062');
+    g.lineWidth = 3;
+    const step = Math.PI * 2 / 14;
+    for (let i = 0; i < 14; i++) {
+        g.arc(0, 0, 42, step * i, step * (i + 0.65), true);
+        g.stroke();
     }
-    return g;
 }
 
-/**
- * Draw the bamboo skewer rod and red-orange handle matching #stick:before / #stick:after.
- */
 export function drawBambooStick(node: Node, width: number): Graphics {
     const g = node.getComponent(Graphics) || node.addComponent(Graphics);
     g.clear();
@@ -230,7 +219,7 @@ export function drawBambooStick(node: Node, width: number): Graphics {
     const tipStart = x1 - 44;
 
     // Outer dark wood outline
-    g.fillColor = hex('#954319');
+    g.fillColor = hex('#af632c');
     g.moveTo(x0, 11);
     g.lineTo(tipStart, 11);
     g.lineTo(x1, 0);
@@ -257,15 +246,15 @@ export function drawBambooStick(node: Node, width: number): Graphics {
     // Left striped grip handle
     const handleW = 54;
     const handleH = 32;
-    g.fillColor = hex('#e44b29');
+    g.fillColor = hex('#f55442');
     g.roundRect(x0 - 2, -handleH * 0.5, handleW, handleH, 10);
     g.fill();
-    g.fillColor = hex('#ff8342');
+    g.fillColor = hex('#ff9f65');
     for (let sx = x0 + 6; sx < x0 + handleW - 10; sx += 14) {
         g.rect(sx, -handleH * 0.5 + 3, 6, handleH - 6);
         g.fill();
     }
-    g.strokeColor = hex('#973815');
+    g.strokeColor = hex('#ab4526');
     g.lineWidth = 4;
     g.roundRect(x0 - 2, -handleH * 0.5, handleW, handleH, 10);
     g.stroke();
@@ -273,33 +262,53 @@ export function drawBambooStick(node: Node, width: number): Graphics {
     return g;
 }
 
-/**
- * Draw the warm peach gingham plaid backdrop matching body & body:before.
- */
-export function drawPlaidBackground(node: Node, w: number, h: number): Graphics {
+/** Extend the striped valance to the top edge, even above the safe area. */
+export function drawStall(node: Node, w: number, h: number, scale: number, hemY: number): void {
     const g = node.getComponent(Graphics) || node.addComponent(Graphics);
     g.clear();
-    g.fillColor = hex('#ffe5bf');
-    g.rect(-w * 0.5, -h * 0.5, w, h);
+    const left = -w / 2;
+    const bottom = -h / 2;
+    g.fillColor = hex('#dbf6df');
+    g.rect(left, bottom, w, h);
     g.fill();
 
-    // Subtle warm gingham grid
-    const span = Math.max(w, h) * 1.45;
-    const half = span * 0.5;
-    const stripe = 50;
-    g.fillColor = new Color(255, 169, 114, 34);
-    for (let x = -half; x < half; x += stripe * 2) {
-        g.rect(x, -half, stripe, span);
-    }
+    const check = 46 * scale;
+    g.fillColor = hex('#56c8aa17');
+    for (let x = left; x < w / 2; x += 2 * check) g.rect(x, bottom, check, h);
     g.fill();
-    for (let y = -half; y < half; y += stripe * 2) {
-        g.rect(-half, y, span, stripe);
-    }
+    for (let y = bottom; y < h / 2; y += 2 * check) g.rect(left, y, w, check);
     g.fill();
 
-    // Soft bright center glow
-    g.fillColor = new Color(255, 247, 223, 130);
-    g.circle(0, 60, Math.min(w, h) * 0.55);
-    g.fill();
-    return g;
+    const stripe = 102 * scale;
+    const count = Math.ceil(w / (2 * stripe));
+    const depth = 36 * scale;
+    const top = h / 2 + depth;
+    const edge = hemY + depth;
+    for (const offset of [12, 6, 0]) {
+        const y = edge - offset * scale;
+        for (let i = -count; i <= count; i++) {
+            const x = (i - 0.5) * stripe;
+            const cream = i % 2 === 0;
+            g.fillColor = hex(offset === 12 ? '#376d5820' : offset === 6
+                ? (cream ? '#e1be89' : '#ce5747') : (cream ? '#fff7db' : '#ff806c'));
+            g.moveTo(x, top);
+            g.lineTo(x, y);
+            g.bezierCurveTo(x, y - depth * 1.32, x + stripe, y - depth * 1.32, x + stripe, y);
+            g.lineTo(x + stripe, top);
+            g.close();
+            g.fill();
+        }
+    }
+}
+
+export function drawActionButton(node: Node, width: number, primary: boolean): void {
+    drawPanel(node, {
+        w: width, h: 96, r: 44, borderWidth: 4,
+        fill: primary ? '#ff6546' : '#fff1cb',
+        border: primary ? '#cb4633' : '#d09257',
+        bottomShadow: primary ? '#b63e2a' : '#ba7440',
+        bottomShadowH: 7,
+        insetBottom: primary ? '#f44e37' : '#ffda95',
+        topHighlight: primary ? '#ff9a71' : '#fffdf1',
+    });
 }

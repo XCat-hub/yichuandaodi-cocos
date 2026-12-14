@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="832" height="848" viewBox="-16 -16 832 848">
+  <!-- Coordinates match the 800-unit board with a centered 672-unit touch grid. -->
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffdda0"/><stop offset=".28" stop-color="#ffc782"/>
+      <stop offset=".85" stop-color="#ffbb71"/><stop offset="1" stop-color="#ffce84"/>
+    </linearGradient>
+    <linearGradient id="side">
+      <stop stop-color="#cc713d"/><stop offset=".12" stop-color="#ee9657"/>
+      <stop offset=".91" stop-color="#e69252"/><stop offset="1" stop-color="#c5703c"/>
+    </linearGradient>
+    <linearGradient id="well" x2="0" y2="1">
+      <stop stop-color="#edb377"/><stop offset=".022" stop-color="#fff0cd"/>
+      <stop offset=".2" stop-color="#fff4dc"/><stop offset="1" stop-color="#fff1d5"/>
+    </linearGradient>
+    <pattern id="grain" width="310" height="116" patternUnits="userSpaceOnUse">
+      <g fill="none" stroke-linecap="round">
+        <path d="M-2 13C70 13 70 28 183 19S251 12 312 13M-2 89Q53 89 112 95T312 89M44 53Q115 48 173 58T282 66" stroke="#d57230" opacity=".17" stroke-width="3"/>
+        <path d="M26 25Q80 32 132 30M148 86Q199 91 218 87M279 41h17M202 43q12-2 29 1" stroke="#fff6c8" opacity=".38" stroke-width="4"/>
+      </g>
+    </pattern>
+    <g id="daisy">
+      <path d="M-4 0Q-30-24-29 2Q-21 12-4 0M1 1Q-18 18-7 29Q11 26 1 1" fill="#82b946" stroke="#719138" stroke-width="2"/>
+      <g fill="#fffdf0" stroke="#e59a54" stroke-width="1.4">
+        <path d="M-8-9C-8-23 10-21 8-9C21-13 24 4 12 6C20 17 3 23 0 12C-7 24-21 13-12 5C-26 3-19-15-8-9Z"/>
+      </g>
+      <circle r="7" fill="#ffa72d"/><circle cy="-2" r="5" fill="#ffdf55"/>
+    </g>
+  </defs>
+  <rect y="22" width="800" height="800" rx="86" fill="#516c41" opacity=".17"/>
+  <rect y="13" width="800" height="800" rx="86" fill="url(#side)" stroke="#a85734" stroke-width="5"/>
+  <rect width="800" height="800" rx="86" fill="url(#rim)" stroke="#ad6038" stroke-width="5"/>
+  <rect x="3" y="3" width="794" height="794" rx="83" fill="url(#grain)"/>
+  <rect x="6" y="6" width="788" height="788" rx="80" fill="none" stroke="#fff1b7" stroke-width="7"/>
+  <rect x="55" y="58" width="690" height="690" rx="48" fill="#ffe6a5"/>
+  <rect x="56" y="55" width="688" height="688" rx="46" fill="url(#well)" stroke="#d88a4b" stroke-width="4"/>
+  <use xlink:href="#daisy" transform="translate(47 47) rotate(40)"/>
+  <use xlink:href="#daisy" transform="translate(753 47) rotate(138)"/>
+  <use xlink:href="#daisy" transform="translate(47 753) rotate(-40)"/>
+  <use xlink:href="#daisy" transform="translate(753 753) rotate(-138)"/>
+</svg>
