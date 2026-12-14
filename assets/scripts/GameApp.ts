@@ -71,6 +71,14 @@ const DESIGN_H = 1572;
 const DEBUG_BAR_EXTRA_H = 88;
 const DEBUG_PAGE_SIZE = 5;
 
+const FRUIT_JUICE_COLORS: Record<FruitCode, string> = {
+    S: '#ff4848',
+    O: '#ff9c1a',
+    P: '#a3dc2c',
+    B: '#3878ff',
+    G: '#a84aff',
+};
+
 /** Convert original 420x786 top-left CSS coordinates to centered 840x1572 Cocos coordinates. */
 function cssToCocos(cx: number, cy: number): Vec3 {
     return new Vec3((cx - 210) * 2, (393 - cy) * 2, 0);
@@ -763,10 +771,12 @@ export class GameApp extends Component {
             const slot = this.slots[i];
             const ch = stack[i];
             drawSlot(slot.node, !!ch);
+            Tween.stopAllByTarget(slot.fruitNode);
             if (ch) {
                 slot.fruitNode.active = true;
                 slot.fruitNode.setScale(1, 1, 1);
-                slot.fruitSprite.spriteFrame = this.assets.get(ch);
+                slot.fruitNode.angle = 0;
+                slot.fruitSprite.spriteFrame = this.assets.getSkewered(ch);
             } else {
                 slot.fruitNode.active = false;
             }
@@ -868,7 +878,9 @@ export class GameApp extends Component {
             if (!this.isValid) return;
 
             const occupied = before + fruit;
+            this.audio.playSkewer(before.length);
             this.renderRack(board, occupied);
+            this.animateSkewerImpact(before.length, fruit);
 
             // Unlight cleared cell immediately
             const cell = this.cells[idx];
@@ -876,6 +888,8 @@ export class GameApp extends Component {
             this.drawCellBg(cell);
 
             if (stack.length < occupied.length) {
+                await this.waitSec(0.065);
+                if (!this.isValid) return;
                 combo++;
                 this.audio.playPop(combo);
                 NativeBridge.haptic(combo > 1 ? 'heavy' : 'medium');
@@ -909,6 +923,8 @@ export class GameApp extends Component {
                     { label: '撤销一步', primary: true, onClick: () => this.undoMove() },
                 ],
                 'B',
+                false,
+                true,
             );
         } else if (this.session.status === 'won') {
             this.autoPlaying = false;
@@ -979,6 +995,46 @@ export class GameApp extends Component {
         });
     }
 
+    private animateSkewerImpact(slotIdx: number, fruit: FruitCode): void {
+        const slot = this.slots[slotIdx];
+        if (!slot) return;
+        const tilt = slotIdx % 2 === 0 ? -11 : 11;
+        Tween.stopAllByTarget(slot.fruitNode);
+        slot.fruitNode.setScale(1.26, 0.76, 1);
+        slot.fruitNode.angle = tilt;
+        tween(slot.fruitNode)
+            .to(0.055, { scale: new Vec3(0.9, 1.14, 1), angle: -tilt * 0.65 }, { easing: 'quadOut' })
+            .to(0.055, { scale: new Vec3(1.04, 0.97, 1), angle: tilt * 0.25 }, { easing: 'quadInOut' })
+            .to(0.045, { scale: new Vec3(1, 1, 1), angle: 0 }, { easing: 'quadOut' })
+            .start();
+
+        const dotSf = this.assets.get('dot');
+        if (!dotSf) return;
+        const center = this.worldToFx(slot.node);
+        const color = FRUIT_JUICE_COLORS[fruit] ?? '#ff9c1a';
+        const baseAngle = (slotIdx % 2 === 0 ? 0.35 : 0.7);
+        for (let j = 0; j < 5; j++) {
+            const angle = baseAngle + (j * Math.PI * 2) / 5;
+            const dist = 46 + (j % 2) * 14;
+            const size = j % 2 === 0 ? 15 : 11;
+            const { node: drop } = createSprite('JuiceDrop', this.fxLayer, dotSf, size, size, center.x, center.y, color);
+            const op = drop.addComponent(UIOpacity);
+            drop.setScale(0.7, 0.7, 1);
+            tween(drop)
+                .to(
+                    0.26,
+                    {
+                        position: new Vec3(center.x + Math.cos(angle) * dist, center.y + Math.sin(angle) * dist, 0),
+                        scale: new Vec3(0.35, 0.35, 1),
+                    },
+                    { easing: 'quadOut' },
+                )
+                .call(() => drop.destroy())
+                .start();
+            tween(op).to(0.26, { opacity: 0 }).start();
+        }
+    }
+
     private animatePop(combo: number, occupied: number): void {
         const popPos = cssToCocos(210, 519);
         const { node: popNode } = createLabel('PopText', this.fxLayer, {
@@ -1008,6 +1064,8 @@ export class GameApp extends Component {
         for (let n = occupied - 3; n < occupied; n++) {
             const slot = this.slots[n];
             if (!slot) continue;
+            Tween.stopAllByTarget(slot.fruitNode);
+            slot.fruitNode.angle = 0;
             tween(slot.fruitNode)
                 .to(0.08, { scale: new Vec3(1.25, 1.25, 1) })
                 .to(0.105, { scale: new Vec3(0, 0, 1) })
@@ -1168,6 +1226,7 @@ export class GameApp extends Component {
         buttons: Array<{ label: string; primary: boolean; onClick: () => void }>,
         artCodes: string,
         leftAlign = false,
+        useSkewered = false,
     ): void {
         const cardW = 704;
         const cardH = leftAlign ? 760 : 560;
@@ -1181,7 +1240,8 @@ export class GameApp extends Component {
         chars.forEach((ch, idx) => {
             const x = (idx - (chars.length - 1) * 0.5) * gap;
             const side = Math.sign(x);
-            const art = createSprite(`Art_${idx}`, this.dialogCard, this.assets.get(ch), artSize, artSize, x, artY - Math.abs(side) * 12);
+            const sf = useSkewered ? this.assets.getSkewered(ch) : this.assets.get(ch);
+            const art = createSprite(`Art_${idx}`, this.dialogCard, sf, artSize, artSize, x, artY - Math.abs(side) * 12);
             art.node.setRotationFromEuler(0, 0, -side * 12);
         });
 

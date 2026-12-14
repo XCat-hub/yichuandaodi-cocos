@@ -2,6 +2,7 @@ import { AudioClip, AudioSource, Node, resources } from 'cc';
 
 const EXPECTED_AUDIO = [
     'pick_0', 'pick_1', 'pick_2', 'pick_3', 'pick_4', 'pick_5', 'pick_6',
+    'skewer_0', 'skewer_1', 'skewer_2', 'skewer_3', 'skewer_4', 'skewer_5', 'skewer_6',
     'pop_1', 'pop_2', 'pop_3', 'pop_4', 'pop_5',
     'undo', 'hint', 'win', 'fail',
 ];
@@ -53,6 +54,11 @@ export class AudioManager {
     playPick(stackLength: number): void {
         const idx = Math.max(0, Math.min(6, stackLength));
         this.play(`pick_${idx}`, 0.78);
+    }
+
+    playSkewer(slotIndex: number): void {
+        const idx = Math.max(0, Math.min(6, slotIndex));
+        this.play(`skewer_${idx}`, 0.88);
     }
 
     playPop(combo: number): void {
