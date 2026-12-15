@@ -1,0 +1,18 @@
+{
+  "name": "yichuandaodi",
+  "platform": "wechatgame",
+  "buildPath": "project://build",
+  "outputName": "wechatgame",
+  "debug": false,
+  "md5Cache": true,
+  "sourceMaps": false,
+  "packages": {
+    "wechatgame": {
+      "orientation": "portrait",
+      "appid": "touristappid",
+      "buildOpenDataContextTemplate": "",
+      "separateEngine": false,
+      "highPerformanceMode": false
+    }
+  }
+}

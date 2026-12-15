@@ -276,4 +276,38 @@ const {
     assert.equal(doomed.status, 'won');
 }
 
-console.log('Core gameplay, resume, undo, rescue, i18n, migration, win, loss, debug solutions and final level checks passed.');
+// Verify multi-platform config and WeChat top capsule safe-area clamping.
+{
+    const { APP_CONFIG, requiresAdForHint, shouldUseRewardedAdForHint } = await import(
+        '../assets/scripts/platform/AppConfig.ts'
+    );
+    const { applyTopSafeInset } = await import('../assets/scripts/platform/PlatformTypes.ts');
+
+    assert.equal(requiresAdForHint(0), false);
+    assert.equal(requiresAdForHint(APP_CONFIG.FREE_HINT_LEVEL_COUNT - 1), false);
+    assert.equal(requiresAdForHint(APP_CONFIG.FREE_HINT_LEVEL_COUNT), true);
+    assert.equal(shouldUseRewardedAdForHint(APP_CONFIG.FREE_HINT_LEVEL_COUNT, true), true);
+    assert.equal(shouldUseRewardedAdForHint(APP_CONFIG.FREE_HINT_LEVEL_COUNT, false), false);
+    assert.equal(shouldUseRewardedAdForHint(0, true), false);
+
+    // Safe area already has bottom=68, top=92 (68 + 1660 = 1728 out of 1820).
+    const baseSafe = { x: 0, y: 68, width: 840, height: 1660 };
+    // Capsule inset 180 pushes top edge down to 1640 -> height becomes 1640 - 68 = 1572.
+    assert.deepEqual(applyTopSafeInset(baseSafe, 840, 1820, 180), {
+        x: 0,
+        y: 68,
+        width: 840,
+        height: 1572,
+    });
+    // Smaller inset (60 < 92) preserves existing notch safe area.
+    assert.deepEqual(applyTopSafeInset(baseSafe, 840, 1820, 60), baseSafe);
+    // Empty SafeAreaRect falls back to full visible bounds before applying top inset.
+    assert.deepEqual(applyTopSafeInset({ x: 0, y: 0, width: 0, height: 0 }, 840, 1820, 150), {
+        x: 0,
+        y: 0,
+        width: 840,
+        height: 1670,
+    });
+}
+
+console.log('Core gameplay, resume, undo, rescue, i18n, platform, migration, win, loss, debug solutions and final level checks passed.');

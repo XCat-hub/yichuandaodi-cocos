@@ -4,7 +4,14 @@ temp/
 local/
 build/
 profiles/
-native/engine/
+
+# 原生工程中的本机配置、第三方依赖与私有密钥（保留 native/engine/ 源码纳入版本控制）
+native/engine/common/localCfg.cmake
+native/engine/android/app/google-services.json
+native/engine/ios/GoogleService-Info.plist
+native/engine/ios/Pods/
+native/engine/ios/*.xcworkspace/
+native/engine/ios/**/*.xcuserdatad/
 
 # Node
 node_modules/

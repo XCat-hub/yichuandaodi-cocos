@@ -49,9 +49,9 @@ import {
     randomIntInRange,
     SolutionBuilder,
 } from './core/SolutionCatalog';
-import { APP_CONFIG, requiresAdForHint } from './platform/AppConfig';
+import { shouldUseRewardedAdForHint } from './platform/AppConfig';
 import { AudioManager } from './platform/AudioManager';
-import { NativeBridge } from './platform/NativeBridge';
+import { Platform } from './platform/Platform';
 import { AssetLoader } from './view/AssetLoader';
 import { buildLevelPicker } from './view/LevelPicker';
 import {
@@ -205,8 +205,8 @@ export class GameApp extends Component {
     }
 
     async start(): Promise<void> {
-        NativeBridge.init();
-        this.debugMode = DEBUG || NativeBridge.isDebugBuild();
+        Platform.init();
+        this.debugMode = DEBUG || Platform.isDebugBuild();
         this.saves = new SaveManager(sys.localStorage);
         const save = this.saves.data;
         this.lang = save.language ?? detectSystemLang(sys.languageCode);
@@ -221,15 +221,18 @@ export class GameApp extends Component {
         view.on('canvas-resize', this.updateResponsiveLayout, this);
         game.on(Game.EVENT_HIDE, this.onAppHide, this);
         input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
-        this.unsubNativeState = NativeBridge.onStateChange(() => {
+        this.unsubNativeState = Platform.onStateChange(() => {
             if (!this.isValid) return;
+            if (this.session) {
+                this.renderAll();
+            }
             if (this.helpDialogOpen && this.dialogOpen) {
                 this.showHelpDialog(false);
             }
         });
 
         this.session = new GameSession(save.currentLevel, save.resume);
-        NativeBridge.logEvent('level_start', {
+        Platform.logEvent('level_start', {
             level: this.session.level + 1,
             resumed: save.resume && save.resume.history.length > 0 ? 1 : 0,
             lang: this.lang,
@@ -285,6 +288,7 @@ export class GameApp extends Component {
             else if (this.session.status === 'lost') this.undoMove();
             return;
         }
+        if (!Platform.capabilities.exitOnBack) return;
         if (this.backExitArmed) {
             game.end();
         } else {
@@ -375,7 +379,7 @@ export class GameApp extends Component {
             const sf = this.assets.get(next ? 'icon_sound_on' : 'icon_sound_off');
             if (sf) this.soundIcon.spriteFrame = sf;
             if (next) this.audio.playHint();
-            NativeBridge.haptic('light');
+            Platform.haptic('light');
         });
     }
 
@@ -673,7 +677,7 @@ export class GameApp extends Component {
     /** Scale GameContainer into SafeArea and populate wide-screen decorations if space allows. */
     private updateResponsiveLayout(): void {
         const vis = view.getVisibleSize();
-        const safe = sys.getSafeAreaRect();
+        const safe = Platform.getSafeAreaRect();
         const availW = safe.width > 0 ? safe.width : vis.width;
         const availH = safe.height > 0 ? safe.height : vis.height;
 
@@ -746,7 +750,7 @@ export class GameApp extends Component {
         if (this.lang === nextLang) return;
         this.lang = nextLang;
         this.saves.setLanguage(nextLang);
-        NativeBridge.logEvent('language_changed', { lang: nextLang });
+        Platform.logEvent('language_changed', { lang: nextLang });
 
         const logoKey = this.lang === 'en' ? 'logo_en' : 'logo';
         const logoSf = this.assets.get(logoKey) ?? this.assets.get('logo');
@@ -763,7 +767,7 @@ export class GameApp extends Component {
     }
 
     private restartCurrentLevel(): void {
-        NativeBridge.logEvent('level_retry', {
+        Platform.logEvent('level_retry', {
             level: this.level + 1,
             from_status: this.session.status,
             moves_before: this.session.steps,
@@ -778,7 +782,7 @@ export class GameApp extends Component {
         this.stopAutoPlay();
         this.session = next;
         this.saves.commit(this.session);
-        NativeBridge.logEvent('level_start', {
+        Platform.logEvent('level_start', {
             level: this.session.level + 1,
             resumed: !isReset && this.session.steps > 0 ? 1 : 0,
             lang: this.lang,
@@ -793,9 +797,9 @@ export class GameApp extends Component {
     private undoMove(): void {
         if (this.busy || this.adShowing || this.autoPlaying || !this.session.undo()) return;
         this.saves.commit(this.session);
-        NativeBridge.logEvent('move_undo', { level: this.level + 1, step_after: this.session.steps });
+        Platform.logEvent('move_undo', { level: this.level + 1, step_after: this.session.steps });
         this.audio.playUndo();
-        NativeBridge.haptic('light');
+        Platform.haptic('light');
         this.updateGuide();
         this.renderAll();
     }
@@ -806,9 +810,13 @@ export class GameApp extends Component {
         this.guide = guided && this.session.status === 'playing' ? this.session.hint() : -1;
     }
 
+    private usesRewardedAd(): boolean {
+        return shouldUseRewardedAdForHint(this.level, Platform.isRewardedAdEnabled());
+    }
+
     private onHintPressed(): void {
         if (this.busy || this.adShowing || this.autoPlaying) return;
-        if (!requiresAdForHint(this.level)) {
+        if (!this.usesRewardedAd()) {
             this.revealHint(false);
             return;
         }
@@ -819,7 +827,7 @@ export class GameApp extends Component {
         this.adShowing = true;
         this.renderAll();
         this.tipLabel.string = this.t.tipAdLoading;
-        const outcome = await NativeBridge.showRewardedAd('hint');
+        const outcome = await Platform.showRewardedAd('hint');
         if (!this.isValid) return;
         this.adShowing = false;
         this.renderAll();
@@ -828,10 +836,10 @@ export class GameApp extends Component {
             this.revealHint(true);
         } else if (outcome === 'dismissed') {
             this.tipLabel.string = this.t.tipAdDismissed;
-            NativeBridge.haptic('error');
+            Platform.haptic('error');
         } else {
             this.tipLabel.string = this.t.tipAdUnavailable;
-            NativeBridge.haptic('error');
+            Platform.haptic('error');
         }
     }
 
@@ -842,8 +850,8 @@ export class GameApp extends Component {
             this.highlightMove(this.guide);
             this.tipLabel.string = this.t.tipHintShown(describeMove(this.guide, this.lang));
             this.audio.playHint();
-            NativeBridge.haptic('light');
-            NativeBridge.logEvent('hint_used', { level: this.level + 1, via_ad: viaAd ? 1 : 0, rescued: 0 });
+            Platform.haptic('light');
+            Platform.logEvent('hint_used', { level: this.level + 1, via_ad: viaAd ? 1 : 0, rescued: 0 });
             return;
         }
 
@@ -857,8 +865,8 @@ export class GameApp extends Component {
                 this.highlightMove(this.guide);
                 this.tipLabel.string = this.t.tipRescued(describeMove(this.guide, this.lang));
                 this.audio.playHint();
-                NativeBridge.haptic('success');
-                NativeBridge.logEvent('hint_used', {
+                Platform.haptic('success');
+                Platform.logEvent('hint_used', {
                     level: this.level + 1,
                     via_ad: 1,
                     rescued: 1,
@@ -871,7 +879,7 @@ export class GameApp extends Component {
         this.guide = -1;
         this.highlightMove(-1);
         this.tipLabel.string = this.t.tipHintDeadEnd;
-        NativeBridge.haptic('error');
+        Platform.haptic('error');
     }
 
     private async onRescuePressed(): Promise<void> {
@@ -879,7 +887,7 @@ export class GameApp extends Component {
         this.adShowing = true;
         this.renderAll();
         this.tipLabel.string = this.t.tipAdLoading;
-        const outcome = await NativeBridge.showRewardedAd('rescue');
+        const outcome = await Platform.showRewardedAd('rescue');
         if (!this.isValid) return;
         this.adShowing = false;
 
@@ -892,8 +900,8 @@ export class GameApp extends Component {
                 this.highlightMove(this.guide);
                 this.tipLabel.string = this.t.tipRescued(describeMove(this.guide, this.lang));
                 this.audio.playHint();
-                NativeBridge.haptic('success');
-                NativeBridge.logEvent('rescue_used', {
+                Platform.haptic('success');
+                Platform.logEvent('rescue_used', {
                     level: this.level + 1,
                     steps_rewound: rescued.stepsRewound,
                 });
@@ -907,7 +915,7 @@ export class GameApp extends Component {
         } else {
             this.tipLabel.string = this.t.tipAdUnavailable;
         }
-        NativeBridge.haptic('error');
+        Platform.haptic('error');
         if (this.session.status === 'lost') {
             this.showLossDialog();
         }
@@ -943,7 +951,7 @@ export class GameApp extends Component {
         this.setToolDisabled(this.undoBtn, this.session.steps === 0 || locked);
         this.setToolDisabled(this.resetBtn, locked);
         this.setToolDisabled(this.hintBtn, locked);
-        this.hintAdBadge.active = requiresAdForHint(this.level);
+        this.hintAdBadge.active = this.usesRewardedAd();
 
         this.feedbackLabel.string = this.stack.length >= 5 ? this.t.feedbackWarn : this.t.feedbackNormal;
         if (!this.autoPlaying && !this.adShowing) {
@@ -1067,7 +1075,7 @@ export class GameApp extends Component {
         for (const { idx, fruit, board, before, stack } of frames) {
             if (!this.isValid) return;
             this.audio.playPick(before.length);
-            NativeBridge.haptic('light');
+            Platform.haptic('light');
             await this.animateFly(idx, fruit, before.length);
             if (!this.isValid) return;
 
@@ -1086,7 +1094,7 @@ export class GameApp extends Component {
                 if (!this.isValid) return;
                 combo++;
                 this.audio.playPop(combo);
-                NativeBridge.haptic(combo > 1 ? 'heavy' : 'medium');
+                Platform.haptic(combo > 1 ? 'heavy' : 'medium');
                 this.animatePop(combo, occupied.length);
                 await this.waitSec(0.19);
                 if (!this.isValid) return;
@@ -1116,8 +1124,8 @@ export class GameApp extends Component {
             this.autoPlaying = false;
             this.updateDebugBar();
             this.audio.playFail();
-            NativeBridge.haptic('error');
-            NativeBridge.logEvent('level_fail', {
+            Platform.haptic('error');
+            Platform.logEvent('level_fail', {
                 level: this.level + 1,
                 moves: this.session.steps,
                 remaining_fruits: remainingCount(this.board),
@@ -1128,10 +1136,10 @@ export class GameApp extends Component {
             this.autoPlaying = false;
             this.updateDebugBar();
             this.audio.playWin();
-            NativeBridge.haptic('success');
+            Platform.haptic('success');
             const best = this.saves.data.bestMoves[this.level];
             const last = this.level === LEVEL_COUNT - 1;
-            NativeBridge.logEvent('level_complete', {
+            Platform.logEvent('level_complete', {
                 level: this.level + 1,
                 moves: this.session.steps,
                 best_moves: best ?? this.session.steps,
@@ -1413,7 +1421,7 @@ export class GameApp extends Component {
         buildLevelPicker(this.dialogCard, this.assets, this.saves.data, this.lang, this.bindPress.bind(this), level => {
             this.closeDialog();
             if (level !== this.level) {
-                NativeBridge.haptic('light');
+                Platform.haptic('light');
                 this.startLevel(level);
             }
         }, () => this.closeDialog(), upgraded);
@@ -1422,7 +1430,7 @@ export class GameApp extends Component {
 
     private showLossDialog(): void {
         const title = this.stack.length >= MAX_STACK ? this.t.lossTitleFull : this.t.lossTitleClose;
-        if (!requiresAdForHint(this.level)) {
+        if (!this.usesRewardedAd()) {
             this.showDialog(
                 title,
                 this.t.lossMessageSimple,
@@ -1531,7 +1539,8 @@ export class GameApp extends Component {
     }
 
     private showHelpDialog(animate = true): void {
-        const showPrivacyOptions = NativeBridge.isPrivacyOptionsRequired();
+        const showPrivacyPolicy = Platform.capabilities.privacyPolicyMode !== 'none';
+        const showPrivacyOptions = Platform.isPrivacyOptionsRequired();
         const cardW = 716;
         const cardH = 920;
         this.prepareDialog(cardW, cardH, 60);
@@ -1616,7 +1625,7 @@ export class GameApp extends Component {
             });
             this.bindPress(btn, () => {
                 if (this.lang !== item.code) {
-                    NativeBridge.haptic('light');
+                    Platform.haptic('light');
                     this.applyLanguage(item.code);
                     this.showHelpDialog(false);
                 }
@@ -1625,7 +1634,7 @@ export class GameApp extends Component {
 
         // Privacy Policy (+ UMP Privacy Settings when required)
         const privacyY = -cardH * 0.5 + 190;
-        if (showPrivacyOptions) {
+        if (showPrivacyPolicy && showPrivacyOptions) {
             const pBtnW = 286;
             const policyBtn = createUINode('PrivacyPolicyBtn', this.dialogCard, pBtnW, 64, -152, privacyY);
             drawPanel(policyBtn, {
@@ -1636,8 +1645,8 @@ export class GameApp extends Component {
                 text: this.t.privacyPolicy, size: 25, color: '#713621', w: pBtnW - 24, h: 42, shrink: true,
             });
             this.bindPress(policyBtn, () => {
-                NativeBridge.haptic('light');
-                NativeBridge.openUrl(APP_CONFIG.PRIVACY_POLICY_URL);
+                Platform.haptic('light');
+                Platform.openPrivacyPolicy();
             });
 
             const optBtn = createUINode('PrivacyOptionsBtn', this.dialogCard, pBtnW, 64, 152, privacyY);
@@ -1649,10 +1658,10 @@ export class GameApp extends Component {
                 text: this.t.privacyOptions, size: 25, color: '#713621', w: pBtnW - 24, h: 42, shrink: true,
             });
             this.bindPress(optBtn, () => {
-                NativeBridge.haptic('light');
-                NativeBridge.showPrivacyOptions();
+                Platform.haptic('light');
+                Platform.showPrivacyOptions();
             });
-        } else {
+        } else if (showPrivacyPolicy) {
             const policyBtn = createUINode('PrivacyPolicyBtn', this.dialogCard, 590, 64, 0, privacyY);
             drawPanel(policyBtn, {
                 w: 590, h: 64, r: 26, borderWidth: 3,
@@ -1662,8 +1671,8 @@ export class GameApp extends Component {
                 text: this.t.privacyPolicy, size: 26, color: '#713621', w: 540, h: 42, shrink: true,
             });
             this.bindPress(policyBtn, () => {
-                NativeBridge.haptic('light');
-                NativeBridge.openUrl(APP_CONFIG.PRIVACY_POLICY_URL);
+                Platform.haptic('light');
+                Platform.openPrivacyPolicy();
             });
         }
 
