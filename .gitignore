@@ -20,3 +20,6 @@ yarn-error.log*
 # 本地构建临时产物
 .tmpbuild/
 NewProject/
+
+# 打包签名私钥
+tools/package-private-keys/
