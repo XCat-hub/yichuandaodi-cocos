@@ -65,7 +65,7 @@ export function createLabel(name: string, parent: Node | null, opts: LabelOpts):
     label.horizontalAlign = opts.align ?? Label.HorizontalAlign.CENTER;
     label.verticalAlign = Label.VerticalAlign.CENTER;
     label.useSystemFont = true;
-    label.fontFamily = 'PingFang SC, Microsoft YaHei, sans-serif';
+    label.fontFamily = 'Roboto, PingFang SC, Microsoft YaHei, sans-serif';
     if (opts.wrap) {
         label.overflow = Label.Overflow.RESIZE_HEIGHT;
         label.enableWrapText = true;

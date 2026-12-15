@@ -1,3 +1,5 @@
+import type { Lang } from './I18n';
+
 export type FruitCode = 'S' | 'O' | 'P' | 'B' | 'G';
 
 export const FRUIT_CODES: readonly FruitCode[] = ['S', 'O', 'P', 'B', 'G'];
@@ -56,10 +58,15 @@ export function clearedCount(board: string, stack: string): number {
     return TOTAL_CELLS - remainingCount(board) - stack.length;
 }
 
-export function describeMove(move: number): string {
+export function describeMove(move: number, lang: Lang = 'zh'): string {
     const dir = Math.floor(move / 6);
+    const line = (move % 6) + 1;
+    if (lang === 'en') {
+        const dirsEn = ['→', '←', '↓', '↑'];
+        return `${dir < 2 ? 'Row' : 'Col'} ${line} ${dirsEn[dir]}`;
+    }
     const dirs = ['向右', '向左', '向下', '向上'];
-    return `第${(move % 6) + 1}${dir < 2 ? '行' : '列'}${dirs[dir]}穿串`;
+    return `第${line}${dir < 2 ? '行' : '列'}${dirs[dir]}穿串`;
 }
 
 export interface Position {

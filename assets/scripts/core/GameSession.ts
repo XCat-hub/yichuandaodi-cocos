@@ -77,6 +77,37 @@ export class GameSession {
         return path && path.length ? path[0] : -1;
     }
 
+    /**
+     * Rewind to the most recent solvable state in history (at least 1 undo when lost),
+     * returning how many steps were rewound and the recommended next winning move.
+     */
+    rescue(): { stepsRewound: number; nextMove: number } | null {
+        if (this.status === 'won') return null;
+        let rewound = 0;
+        if (this.status === 'playing') {
+            const direct = this.hint();
+            if (direct >= 0) return { stepsRewound: 0, nextMove: direct };
+        }
+        const savedHistory = this.history.slice();
+        const savedCurrent = this.current;
+        while (this.history.length > 0) {
+            this.current = this.history.pop()!;
+            rewound++;
+            const move = this.hint();
+            if (move >= 0) {
+                return { stepsRewound: rewound, nextMove: move };
+            }
+        }
+        // Fallback: initial board is always solvable, check with larger budget just in case
+        const initialMove = solveBoard(this.current.board, this.current.stack, 8000);
+        if (initialMove && initialMove.length > 0) {
+            return { stepsRewound: rewound, nextMove: initialMove[0] };
+        }
+        this.history = savedHistory;
+        this.current = savedCurrent;
+        return null;
+    }
+
     checkpoint(): ResumeState | null {
         if (this.status === 'won') return null;
         const count = this.steps - (this.status === 'lost' ? 1 : 0);

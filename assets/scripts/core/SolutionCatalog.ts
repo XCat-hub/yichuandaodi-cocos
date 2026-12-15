@@ -1,4 +1,5 @@
 import { MAX_STACK, remainingCount, simulateMove, TOTAL_MOVES } from './GameEngine';
+import type { Lang } from './I18n';
 
 export interface SolutionEntry {
     /** 0-based global index among all winning paths of the level. */
@@ -270,14 +271,17 @@ export function formatWayCount(count: number): string {
         .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** Compact move label for solution lists, e.g. "1行→", "4列↓". */
-export function formatMoveShort(move: number): string {
+/** Compact move label for solution lists, e.g. "1行→" (ZH) or "R1→" (EN). */
+export function formatMoveShort(move: number, lang: Lang = 'zh'): string {
     const dir = Math.floor(move / 6);
     const arrows = ['→', '←', '↓', '↑'];
+    if (lang === 'en') {
+        return `${dir < 2 ? 'R' : 'C'}${(move % 6) + 1}${arrows[dir]}`;
+    }
     return `${(move % 6) + 1}${dir < 2 ? '行' : '列'}${arrows[dir]}`;
 }
 
 /** Compact single-line summary of a full solution route. */
-export function formatRouteShort(moves: readonly number[]): string {
-    return moves.map(formatMoveShort).join(' · ');
+export function formatRouteShort(moves: readonly number[], lang: Lang = 'zh'): string {
+    return moves.map((m) => formatMoveShort(m, lang)).join(' · ');
 }

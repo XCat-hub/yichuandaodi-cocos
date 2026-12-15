@@ -1,4 +1,6 @@
 import { GameSession, validResume } from './GameSession';
+import { isValidLang } from './I18n';
+import type { Lang } from './I18n';
 import { LEVEL_COUNT } from './LevelManager';
 import type { ResumeState } from './GameSession';
 
@@ -9,6 +11,7 @@ export interface SaveData {
     bestMoves: Record<number, number>;
     resume: ResumeState | null;
     paused?: Record<number, ResumeState>;
+    language?: Lang;
 }
 
 interface StoragePort {
@@ -53,6 +56,9 @@ function decode(data: Partial<SaveData>, migrating: boolean): SaveData {
             if (state && state.history.length) (save.paused ??= {})[index] = state;
         }
     }
+    if (isValidLang(data.language)) {
+        save.language = data.language;
+    }
     return save;
 }
 
@@ -91,6 +97,11 @@ export class SaveManager {
 
     setSound(enabled: boolean): void {
         this.data.soundEnabled = enabled;
+        this.flush();
+    }
+
+    setLanguage(lang: Lang): void {
+        this.data.language = lang;
         this.flush();
     }
 

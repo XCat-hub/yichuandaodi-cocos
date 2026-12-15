@@ -224,6 +224,56 @@ const {
     assert.equal(formatMoveShort(0), '1行→');
     assert.equal(formatMoveShort(14), '3列↓');
     assert.equal(formatRouteShort([0, 14]), '1行→ · 3列↓');
+    assert.equal(formatMoveShort(0, 'en'), 'R1→');
+    assert.equal(formatMoveShort(14, 'en'), 'C3↓');
+    assert.equal(formatRouteShort([0, 14], 'en'), 'R1→ · C3↓');
 }
 
-console.log('Core gameplay, resume, undo, migration, win, loss, debug solutions and final level checks passed.');
+// Verify bilingual I18n, SaveManager language persistence, and GameSession.rescue().
+{
+    const { detectSystemLang, getStrings } = await import('../assets/scripts/core/I18n.ts');
+    const { CAMPAIGN, LEVEL_TIPS, LEVEL_TIPS_EN, getLevelTip } = await import('../assets/scripts/core/Campaign.ts');
+    assert.equal(detectSystemLang('en-US'), 'en');
+    assert.equal(detectSystemLang('fr-FR'), 'en');
+    assert.equal(detectSystemLang('zh-CN'), 'zh');
+    assert.equal(detectSystemLang('zh-Hant-TW'), 'zh');
+    assert.equal(getStrings('en').appName, 'Fruit Skewer');
+    assert.equal(getStrings('zh').appName, '一串到底');
+    assert.equal(LEVEL_TIPS.length, CAMPAIGN.length);
+    assert.equal(LEVEL_TIPS_EN.length, CAMPAIGN.length);
+    for (let i = 0; i < CAMPAIGN.length; i++) {
+        assert.ok(getLevelTip(i, 'en').length > 0);
+        assert.ok(getLevelTip(i, 'zh').length > 0);
+    }
+    assert.equal(engine.describeMove(0, 'en'), 'Row 1 →');
+    assert.equal(engine.describeMove(14, 'en'), 'Col 3 ↓');
+
+    // Language persistence in SaveManager
+    const langStore = memory();
+    const langSaves = new SaveManager(langStore);
+    assert.equal(langSaves.data.language, undefined);
+    langSaves.setLanguage('en');
+    assert.equal(load(langStore).language, 'en');
+    langSaves.setLanguage('zh');
+    assert.equal(load(langStore).language, 'zh');
+    assert.equal(load(memory({ [key]: JSON.stringify({ language: 'invalid' }) })).language, undefined);
+
+    // Rescue from a lost state rewinds to a solvable state and can win via hint()
+    const doomed = new GameSession(9);
+    while (doomed.status === 'playing') {
+        const { board, stack } = doomed.position;
+        const choices = Array.from({ length: 24 }, (_, i) => i)
+            .map(i => ({ i, state: engine.simulateMove(board, stack, i) }))
+            .filter(c => c.state).sort((a, b) => b.state.stack.length - a.state.stack.length);
+        assert.ok(doomed.play(choices[0].i));
+    }
+    assert.equal(doomed.status, 'lost');
+    const rescued = doomed.rescue();
+    assert.ok(rescued && rescued.stepsRewound >= 1 && rescued.nextMove >= 0);
+    assert.equal(doomed.status, 'playing');
+    assert.ok(doomed.play(rescued.nextMove));
+    while (doomed.status === 'playing') assert.ok(doomed.play(doomed.hint()));
+    assert.equal(doomed.status, 'won');
+}
+
+console.log('Core gameplay, resume, undo, rescue, i18n, migration, win, loss, debug solutions and final level checks passed.');

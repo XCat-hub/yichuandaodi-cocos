@@ -30,12 +30,15 @@ import {
     FruitCode,
     getLineIndices,
     MAX_STACK,
+    remainingCount,
     TOTAL_CELLS,
     TOTAL_MOVES,
 } from './core/GameEngine';
 import type { Pickup } from './core/GameEngine';
-import { LEVEL_TIPS } from './core/Campaign';
+import { getLevelTip } from './core/Campaign';
 import { GameSession } from './core/GameSession';
+import { detectSystemLang, getStrings } from './core/I18n';
+import type { I18nStrings, Lang } from './core/I18n';
 import { getLevelBoard, LEVEL_COUNT } from './core/LevelManager';
 import { SaveManager } from './core/SaveManager';
 import {
@@ -46,6 +49,7 @@ import {
     randomIntInRange,
     SolutionBuilder,
 } from './core/SolutionCatalog';
+import { APP_CONFIG, requiresAdForHint } from './platform/AppConfig';
 import { AudioManager } from './platform/AudioManager';
 import { NativeBridge } from './platform/NativeBridge';
 import { AssetLoader } from './view/AssetLoader';
@@ -111,6 +115,7 @@ interface SlotRef {
 
 interface ToolBtnRef {
     node: Node;
+    label: Label;
     opacity: UIOpacity;
     disabled: boolean;
 }
@@ -130,8 +135,11 @@ export class GameApp extends Component {
 
     // HUD refs
     private header!: Node;
+    private logoSprite!: Sprite;
     private soundIcon!: Sprite;
     private levelLabel!: Label;
+    private goalLabel!: Label;
+    private rackTitleLabel!: Label;
     private scoreLabel!: Label;
     private barFill!: Node;
     private readonly barMaxW = 252;
@@ -149,17 +157,24 @@ export class GameApp extends Component {
     private undoBtn!: ToolBtnRef;
     private resetBtn!: ToolBtnRef;
     private hintBtn!: ToolBtnRef;
+    private hintAdBadge!: Node;
+    private hintAdBadgeLabel!: Label;
 
     // Game state
     private saves!: SaveManager;
     private session!: GameSession;
+    private lang: Lang = 'en';
+    private get t(): I18nStrings { return getStrings(this.lang); }
     private get level(): number { return this.session.level; }
     private get board(): string { return this.session.position.board; }
     private get stack(): string { return this.session.position.stack; }
     private busy = false;
+    private adShowing = false;
     private guide = -1;
     private dialogOpen = false;
+    private helpDialogOpen = false;
     private backExitArmed = false;
+    private unsubNativeState: (() => void) | null = null;
 
     // Debug mode state (enabled in Cocos DEBUG builds or Android assembleDebug APKs)
     private debugMode = false;
@@ -190,9 +205,11 @@ export class GameApp extends Component {
     }
 
     async start(): Promise<void> {
+        NativeBridge.init();
         this.debugMode = DEBUG || NativeBridge.isDebugBuild();
         this.saves = new SaveManager(sys.localStorage);
         const save = this.saves.data;
+        this.lang = save.language ?? detectSystemLang(sys.languageCode);
         this.audio = new AudioManager(this.node, save.soundEnabled);
 
         await Promise.all([this.assets.loadAll(), this.audio.loadAll()]);
@@ -204,8 +221,19 @@ export class GameApp extends Component {
         view.on('canvas-resize', this.updateResponsiveLayout, this);
         game.on(Game.EVENT_HIDE, this.onAppHide, this);
         input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
+        this.unsubNativeState = NativeBridge.onStateChange(() => {
+            if (!this.isValid) return;
+            if (this.helpDialogOpen && this.dialogOpen) {
+                this.showHelpDialog(false);
+            }
+        });
 
         this.session = new GameSession(save.currentLevel, save.resume);
+        NativeBridge.logEvent('level_start', {
+            level: this.session.level + 1,
+            resumed: save.resume && save.resume.history.length > 0 ? 1 : 0,
+            lang: this.lang,
+        });
         this.updateGuide();
         this.renderAll();
         if (this.debugMode) this.scheduleDebugAnalysis();
@@ -229,6 +257,10 @@ export class GameApp extends Component {
     onDestroy(): void {
         this.stopAutoPlay();
         this.debugBuilder = null;
+        if (this.unsubNativeState) {
+            this.unsubNativeState();
+            this.unsubNativeState = null;
+        }
         view.off('canvas-resize', this.updateResponsiveLayout, this);
         game.off(Game.EVENT_HIDE, this.onAppHide, this);
         input.off(Input.EventType.KEY_DOWN, this.onKeyDown, this);
@@ -246,7 +278,7 @@ export class GameApp extends Component {
             this.stopAutoPlay();
             return;
         }
-        if (this.busy) return;
+        if (this.busy || this.adShowing) return;
         if (this.dialogOpen) {
             this.closeDialog();
             if (this.session.status === 'won') this.continueAfterWin();
@@ -257,7 +289,7 @@ export class GameApp extends Component {
             game.end();
         } else {
             this.backExitArmed = true;
-            this.tipLabel.string = '再按一次返回键退出游戏';
+            this.tipLabel.string = this.t.backExitToast;
             this.scheduleOnce(() => {
                 this.backExitArmed = false;
             }, 2.0);
@@ -282,8 +314,8 @@ export class GameApp extends Component {
         // Tip text (CSS y = 765)
         const tipPos = cssToCocos(210, 766);
         this.tipLabel = createLabel('TipLabel', this.gameContainer, {
-            text: '点击周围箭头，或在果盘上横滑、竖滑',
-            size: 30,
+            text: this.t.tipDefault,
+            size: 28,
             color: '#326655',
             shrink: true,
             bold: true,
@@ -312,11 +344,20 @@ export class GameApp extends Component {
         drawCirclePanel(helpBtn, 40, '#fffdf0', '#ce8751', 4, '#af643e', 6);
         createSprite('Icon', helpBtn, this.assets.get('icon_help'), 50, 50);
         this.bindPress(helpBtn, () => {
-            if (!this.busy && !this.autoPlaying && !this.dialogOpen) this.showHelpDialog();
+            if (!this.busy && !this.adShowing && !this.autoPlaying && !this.dialogOpen) this.showHelpDialog();
         });
 
         const logoPos = cssToCocos(210, 44);
-        createSprite('Logo', this.header, this.assets.get('logo'), 432, 144, 56, logoPos.y);
+        const logoKey = this.lang === 'en' ? 'logo_en' : 'logo';
+        this.logoSprite = createSprite(
+            'Logo',
+            this.header,
+            this.assets.get(logoKey) ?? this.assets.get('logo'),
+            432,
+            144,
+            56,
+            logoPos.y,
+        ).sprite;
         const skewer = createSprite('Skewer', this.header, this.assets.get('skewer'), 150, 150, -220, logoPos.y);
         skewer.node.setRotationFromEuler(0, 0, 9);
         createSprite('Glint', this.header, this.assets.get('spark'), 44, 44, -272, logoPos.y + 34);
@@ -353,24 +394,25 @@ export class GameApp extends Component {
             insetBottom: '#de4933', insetBottomH: 6, topHighlight: '#ffa27a',
         });
         this.levelLabel = createLabel('LevelText', pill, {
-            text: '第 1 关', size: 34, color: '#ffffff', x: -14, w: 142, h: 50,
+            text: this.t.levelPill(1), size: 34, color: '#ffffff', x: -14, w: 142, h: 50,
             shrink: true, outlineColor: '#cb4026', outlineWidth: 2,
         }).label;
         createSprite('ChooseLevel', pill, this.assets.get('icon_arrow'), 26, 26, 64, 0)
             .node.setRotationFromEuler(0, 0, -90);
         this.bindPress(pill, () => {
-            if (!this.busy && !this.autoPlaying && !this.dialogOpen) this.showLevelPicker();
+            if (!this.busy && !this.adShowing && !this.autoPlaying && !this.dialogOpen) this.showLevelPicker();
         });
 
-        // "清空果盘" label
-        createLabel('GoalLabel', row, {
-            text: '清空果盘',
-            size: 30,
+        // "Clear Tray" / "清空果盘" label
+        this.goalLabel = createLabel('GoalLabel', row, {
+            text: this.t.clearTray,
+            size: 29,
             color: '#713621',
-            w: 140,
+            w: 148,
             h: 50,
             x: -98,
-        });
+            shrink: true,
+        }).label;
 
         // Track + green fill bar
         const trackX = 114;
@@ -460,7 +502,7 @@ export class GameApp extends Component {
                 move: m,
             };
             arrowNode.on(Node.EventType.TOUCH_END, () => {
-                if (!arrowRef.disabled && !this.busy && !this.autoPlaying && !this.dialogOpen) {
+                if (!arrowRef.disabled && !this.busy && !this.adShowing && !this.autoPlaying && !this.dialogOpen) {
                     this.playMove(m);
                 }
             });
@@ -503,18 +545,19 @@ export class GameApp extends Component {
         });
 
         createSprite('SkewerIcon', rack, this.assets.get('skewer'), 64, 64, -332, 62);
-        createLabel('RackTitle', rack, {
-            text: '竹签', size: 34, w: 100, h: 46, x: -249, y: 62,
-        });
+        this.rackTitleLabel = createLabel('RackTitle', rack, {
+            text: this.t.skewer, size: 32, w: 112, h: 46, x: -242, y: 62, shrink: true,
+        }).label;
 
         this.feedbackLabel = createLabel('Feedback', rack, {
-            text: '连续 3 个相同就消除',
-            size: 28,
+            text: this.t.feedbackNormal,
+            size: 27,
             color: '#93532c',
-            w: 390,
+            w: 386,
             h: 44,
-            x: 6,
+            x: 16,
             y: 62,
+            shrink: true,
         }).label;
 
         this.countBg = createUINode('CountBadge', rack, 128, 48, 298, 62);
@@ -543,14 +586,14 @@ export class GameApp extends Component {
     private buildToolbar(): void {
         const y = cssToCocos(210, 722).y;
         const defs: [string, string, string, () => void][] = [
-            ['SelectLevelBtn', '选关', 'icon_grid', () => this.showLevelPicker()],
-            ['UndoBtn', '撤销', 'icon_undo', () => this.undoMove()],
-            ['ResetBtn', '重来', 'icon_reset', () => this.startLevel(this.level)],
-            ['HintBtn', '提示', 'icon_hint', () => this.showHint()],
+            ['SelectLevelBtn', this.t.btnLevels, 'icon_grid', () => this.showLevelPicker()],
+            ['UndoBtn', this.t.btnUndo, 'icon_undo', () => this.undoMove()],
+            ['ResetBtn', this.t.btnReset, 'icon_reset', () => this.restartCurrentLevel()],
+            ['HintBtn', this.t.btnHint, 'icon_hint', () => this.onHintPressed()],
         ];
 
         const refs: ToolBtnRef[] = [];
-        for (const [id, label, icon, action] of defs) {
+        for (const [id, labelText, icon, action] of defs) {
             const btn = createUINode(id, this.gameContainer, 186, 96, (refs.length - 1.5) * 202, y);
             const opacity = btn.addComponent(UIOpacity);
             const hint = id === 'HintBtn';
@@ -562,17 +605,38 @@ export class GameApp extends Component {
                 insetBottom: hint ? '#ffac2a' : '#ffdfab', insetBottomH: 8,
                 topHighlight: hint ? '#fff6b3' : undefined,
             });
-            createSprite('Icon', btn, this.assets.get(icon), 52, 52, -48, 2);
-            createLabel('Text', btn, {
-                text: label,
-                size: 34,
+            createSprite('Icon', btn, this.assets.get(icon), 48, 48, -50, 2);
+            const textLabel = createLabel('Text', btn, {
+                text: labelText,
+                size: 32,
                 color: '#713621',
-                w: 110,
+                w: 112,
                 h: 50,
-                x: 26,
+                x: 24,
                 y: 2,
-            });
-            const ref: ToolBtnRef = { node: btn, opacity, disabled: false };
+                shrink: true,
+            }).label;
+            if (hint) {
+                this.hintAdBadge = createUINode('AdBadge', btn, 62, 30, 62, 38);
+                drawPanel(this.hintAdBadge, {
+                    w: 62,
+                    h: 30,
+                    r: 14,
+                    fill: '#ff5238',
+                    border: '#ffffff',
+                    borderWidth: 3,
+                });
+                this.hintAdBadgeLabel = createLabel('AdTag', this.hintAdBadge, {
+                    text: this.t.adTag,
+                    size: 18,
+                    color: '#ffffff',
+                    w: 52,
+                    h: 24,
+                    shrink: true,
+                }).label;
+                this.hintAdBadge.active = false;
+            }
+            const ref: ToolBtnRef = { node: btn, label: textLabel, opacity, disabled: false };
             this.bindPress(btn, () => {
                 if (!ref.disabled && !this.dialogOpen) action();
             });
@@ -678,12 +742,47 @@ export class GameApp extends Component {
 
     // ==================== GAMEPLAY LOGIC ====================
 
+    private applyLanguage(nextLang: Lang): void {
+        if (this.lang === nextLang) return;
+        this.lang = nextLang;
+        this.saves.setLanguage(nextLang);
+        NativeBridge.logEvent('language_changed', { lang: nextLang });
+
+        const logoKey = this.lang === 'en' ? 'logo_en' : 'logo';
+        const logoSf = this.assets.get(logoKey) ?? this.assets.get('logo');
+        if (logoSf) this.logoSprite.spriteFrame = logoSf;
+
+        this.goalLabel.string = this.t.clearTray;
+        this.rackTitleLabel.string = this.t.skewer;
+        this.selectBtn.label.string = this.t.btnLevels;
+        this.undoBtn.label.string = this.t.btnUndo;
+        this.resetBtn.label.string = this.t.btnReset;
+        this.hintBtn.label.string = this.t.btnHint;
+        this.hintAdBadgeLabel.string = this.t.adTag;
+        this.renderAll();
+    }
+
+    private restartCurrentLevel(): void {
+        NativeBridge.logEvent('level_retry', {
+            level: this.level + 1,
+            from_status: this.session.status,
+            moves_before: this.session.steps,
+        });
+        this.startLevel(this.level);
+    }
+
     private startLevel(levelIdx: number): void {
-        const next = levelIdx === this.level ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx);
+        const isReset = levelIdx === this.level;
+        const next = isReset ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx);
         if (!next) return;
         this.stopAutoPlay();
         this.session = next;
         this.saves.commit(this.session);
+        NativeBridge.logEvent('level_start', {
+            level: this.session.level + 1,
+            resumed: !isReset && this.session.steps > 0 ? 1 : 0,
+            lang: this.lang,
+        });
         this.debugOpeningFilter = -1;
         this.debugPage = 0;
         this.updateGuide();
@@ -692,8 +791,9 @@ export class GameApp extends Component {
     }
 
     private undoMove(): void {
-        if (this.busy || this.autoPlaying || !this.session.undo()) return;
+        if (this.busy || this.adShowing || this.autoPlaying || !this.session.undo()) return;
         this.saves.commit(this.session);
+        NativeBridge.logEvent('move_undo', { level: this.level + 1, step_after: this.session.steps });
         this.audio.playUndo();
         NativeBridge.haptic('light');
         this.updateGuide();
@@ -706,22 +806,115 @@ export class GameApp extends Component {
         this.guide = guided && this.session.status === 'playing' ? this.session.hint() : -1;
     }
 
-    private showHint(): void {
-        if (this.busy || this.autoPlaying) return;
-        this.guide = this.session.hint();
-        this.highlightMove(this.guide);
-        if (this.guide < 0) {
-            this.tipLabel.string = '暂时没找到清盘路线，试试撤销上一步';
-            NativeBridge.haptic('error');
+    private onHintPressed(): void {
+        if (this.busy || this.adShowing || this.autoPlaying) return;
+        if (!requiresAdForHint(this.level)) {
+            this.revealHint(false);
             return;
         }
-        this.tipLabel.string = `点亮起的箭头，${describeMove(this.guide)}`;
-        this.audio.playHint();
-        NativeBridge.haptic('light');
+        void this.showRewardedHint();
+    }
+
+    private async showRewardedHint(): Promise<void> {
+        this.adShowing = true;
+        this.renderAll();
+        this.tipLabel.string = this.t.tipAdLoading;
+        const outcome = await NativeBridge.showRewardedAd('hint');
+        if (!this.isValid) return;
+        this.adShowing = false;
+        this.renderAll();
+
+        if (outcome === 'rewarded') {
+            this.revealHint(true);
+        } else if (outcome === 'dismissed') {
+            this.tipLabel.string = this.t.tipAdDismissed;
+            NativeBridge.haptic('error');
+        } else {
+            this.tipLabel.string = this.t.tipAdUnavailable;
+            NativeBridge.haptic('error');
+        }
+    }
+
+    private revealHint(viaAd: boolean): void {
+        const directMove = this.session.hint();
+        if (directMove >= 0) {
+            this.guide = directMove;
+            this.highlightMove(this.guide);
+            this.tipLabel.string = this.t.tipHintShown(describeMove(this.guide, this.lang));
+            this.audio.playHint();
+            NativeBridge.haptic('light');
+            NativeBridge.logEvent('hint_used', { level: this.level + 1, via_ad: viaAd ? 1 : 0, rescued: 0 });
+            return;
+        }
+
+        // If the player watched a rewarded ad from a dead-end state, automatically rewind to the latest solvable state.
+        if (viaAd) {
+            const rescued = this.session.rescue();
+            if (rescued) {
+                this.saves.commit(this.session);
+                this.guide = rescued.nextMove;
+                this.renderAll();
+                this.highlightMove(this.guide);
+                this.tipLabel.string = this.t.tipRescued(describeMove(this.guide, this.lang));
+                this.audio.playHint();
+                NativeBridge.haptic('success');
+                NativeBridge.logEvent('hint_used', {
+                    level: this.level + 1,
+                    via_ad: 1,
+                    rescued: 1,
+                    steps_rewound: rescued.stepsRewound,
+                });
+                return;
+            }
+        }
+
+        this.guide = -1;
+        this.highlightMove(-1);
+        this.tipLabel.string = this.t.tipHintDeadEnd;
+        NativeBridge.haptic('error');
+    }
+
+    private async onRescuePressed(): Promise<void> {
+        if (this.busy || this.adShowing || this.autoPlaying) return;
+        this.adShowing = true;
+        this.renderAll();
+        this.tipLabel.string = this.t.tipAdLoading;
+        const outcome = await NativeBridge.showRewardedAd('rescue');
+        if (!this.isValid) return;
+        this.adShowing = false;
+
+        if (outcome === 'rewarded') {
+            const rescued = this.session.rescue();
+            if (rescued) {
+                this.saves.commit(this.session);
+                this.guide = rescued.nextMove;
+                this.renderAll();
+                this.highlightMove(this.guide);
+                this.tipLabel.string = this.t.tipRescued(describeMove(this.guide, this.lang));
+                this.audio.playHint();
+                NativeBridge.haptic('success');
+                NativeBridge.logEvent('rescue_used', {
+                    level: this.level + 1,
+                    steps_rewound: rescued.stepsRewound,
+                });
+                return;
+            }
+        }
+
+        this.renderAll();
+        if (outcome === 'dismissed') {
+            this.tipLabel.string = this.t.tipAdDismissed;
+        } else {
+            this.tipLabel.string = this.t.tipAdUnavailable;
+        }
+        NativeBridge.haptic('error');
+        if (this.session.status === 'lost') {
+            this.showLossDialog();
+        }
     }
 
     private renderAll(): void {
-        this.levelLabel.string = `第 ${this.level + 1} 关`;
+        this.levelLabel.string = this.t.levelPill(this.level + 1);
 
         for (let i = 0; i < TOTAL_CELLS; i++) {
             const ch = this.board[i];
@@ -745,21 +938,22 @@ export class GameApp extends Component {
             arr.opacity.opacity = arr.disabled ? 60 : 255;
         }
 
-        const locked = this.busy || this.autoPlaying;
+        const locked = this.busy || this.adShowing || this.autoPlaying;
         this.setToolDisabled(this.selectBtn, locked);
         this.setToolDisabled(this.undoBtn, this.session.steps === 0 || locked);
         this.setToolDisabled(this.resetBtn, locked);
         this.setToolDisabled(this.hintBtn, locked);
+        this.hintAdBadge.active = requiresAdForHint(this.level);
 
-        this.feedbackLabel.string = this.stack.length >= 5 ? '小心，竹签快满了！' : '连续 3 个相同就消除';
-        if (!this.autoPlaying) {
-            this.tipLabel.string = '点击周围箭头，或在果盘上横滑、竖滑';
+        this.feedbackLabel.string = this.stack.length >= 5 ? this.t.feedbackWarn : this.t.feedbackNormal;
+        if (!this.autoPlaying && !this.adShowing) {
+            this.tipLabel.string = this.t.tipDefault;
             if (!this.session.steps) {
-                this.tipLabel.string = LEVEL_TIPS[this.level];
+                this.tipLabel.string = getLevelTip(this.level, this.lang);
             } else if (this.guide >= 0) {
-                this.tipLabel.string = `试试${describeMove(this.guide)}，也可以自己选方向`;
+                this.tipLabel.string = this.t.tipGuide(describeMove(this.guide, this.lang));
             } else if (this.level === 0 && !this.busy && this.session.status === 'playing') {
-                this.tipLabel.string = '没找到清盘路线，撤销后换个方向试试';
+                this.tipLabel.string = this.t.tipLevel1DeadEnd;
             }
         }
         this.highlightMove(this.guide);
@@ -858,7 +1052,7 @@ export class GameApp extends Component {
     }
 
     private async playMove(move: number, fromAutoPlay = false): Promise<void> {
-        if (this.busy || this.dialogOpen || (this.autoPlaying && !fromAutoPlay)) return;
+        if (this.busy || this.adShowing || this.dialogOpen || (this.autoPlaying && !fromAutoPlay)) return;
         if (this.session.status !== 'playing' || !getLineIndices(this.board, move).length) return;
 
         this.busy = true;
@@ -923,17 +1117,13 @@ export class GameApp extends Component {
             this.updateDebugBar();
             this.audio.playFail();
             NativeBridge.haptic('error');
-            this.showDialog(
-                this.stack.length >= MAX_STACK ? '竹签装满啦' : '还差一点',
-                '撤销后换个方向试试，\n先把签尾的水果凑成三个。',
-                [
-                    { label: '重来', primary: false, onClick: () => this.startLevel(this.level) },
-                    { label: '撤销一步', primary: true, onClick: () => this.undoMove() },
-                ],
-                'B',
-                false,
-                true,
-            );
+            NativeBridge.logEvent('level_fail', {
+                level: this.level + 1,
+                moves: this.session.steps,
+                remaining_fruits: remainingCount(this.board),
+                stack_count: this.stack.length,
+            });
+            this.showLossDialog();
         } else if (this.session.status === 'won') {
             this.autoPlaying = false;
             this.updateDebugBar();
@@ -941,18 +1131,27 @@ export class GameApp extends Component {
             NativeBridge.haptic('success');
             const best = this.saves.data.bestMoves[this.level];
             const last = this.level === LEVEL_COUNT - 1;
+            NativeBridge.logEvent('level_complete', {
+                level: this.level + 1,
+                moves: this.session.steps,
+                best_moves: best ?? this.session.steps,
+            });
             this.showDialog(
-                last ? '最后一关通过啦！' : '果盘清空啦！',
-                `第 ${this.level + 1} 关用了 ${this.session.steps} 签（最佳 ${best} 签），\n消除了 ${TOTAL_CELLS} 颗水果！`,
+                last ? this.t.winTitleLast : this.t.winTitle,
+                this.t.winMessage(this.level + 1, this.session.steps, best, TOTAL_CELLS),
                 [
-                    { label: '再玩本关', primary: false, onClick: () => this.startLevel(this.level) },
-                    { label: last ? '选择关卡' : '下一关', primary: true, onClick: () => this.continueAfterWin() },
+                    { label: this.t.winReplay, primary: false, onClick: () => this.restartCurrentLevel() },
+                    {
+                        label: last ? this.t.winSelectLevel : this.t.winNext,
+                        primary: true,
+                        onClick: () => this.continueAfterWin(),
+                    },
                 ],
                 'POS',
             );
         } else if (!this.autoPlaying) {
             if (combo > 1 && this.level >= 3) {
-                this.tipLabel.string = `一串 ${combo} 连消！这次消除了 ${3 * combo} 颗水果`;
+                this.tipLabel.string = this.t.tipCombo(combo, 3 * combo);
             }
         }
     }
@@ -1046,7 +1245,7 @@ export class GameApp extends Component {
     private animatePop(combo: number, occupied: number): void {
         const popPos = cssToCocos(210, 519);
         const { node: popNode } = createLabel('PopText', this.fxLayer, {
-            text: combo > 1 ? `${combo} 连消！` : '消除 +3',
+            text: combo > 1 ? this.t.popCombo(combo) : this.t.popThree,
             size: 54,
             color: '#f34e1d',
             w: 500,
@@ -1110,7 +1309,7 @@ export class GameApp extends Component {
     // ==================== SWIPE GESTURES ====================
 
     private onGridTouchStart(e: EventTouch): void {
-        if (this.busy || this.autoPlaying || this.dialogOpen || this.gestureTouchId !== -1) return;
+        if (this.busy || this.adShowing || this.autoPlaying || this.dialogOpen || this.gestureTouchId !== -1) return;
         const uiLoc = e.getUILocation();
         const tf = this.gridNode.getComponent(UITransform)!;
         const local = tf.convertToNodeSpaceAR(new Vec3(uiLoc.x, uiLoc.y, 0));
@@ -1138,7 +1337,7 @@ export class GameApp extends Component {
     }
 
     private onGridTouchMove(e: EventTouch): void {
-        if (e.getID() !== this.gestureTouchId || this.busy || this.autoPlaying || this.dialogOpen) return;
+        if (e.getID() !== this.gestureTouchId || this.busy || this.adShowing || this.autoPlaying || this.dialogOpen) return;
         const m = this.computeSwipeMove(e.getUILocation());
         this.highlightMove(m);
     }
@@ -1148,13 +1347,13 @@ export class GameApp extends Component {
         const m = this.computeSwipeMove(e.getUILocation());
         this.gestureTouchId = -1;
         this.gestureStart = null;
-        if (this.busy || this.autoPlaying || this.dialogOpen) return;
+        if (this.busy || this.adShowing || this.autoPlaying || this.dialogOpen) return;
 
         this.highlightMove(this.guide);
         if (m >= 0) {
             this.playMove(m);
         } else {
-            this.tipLabel.string = '从水果上滑动，或点击果盘四边的箭头';
+            this.tipLabel.string = this.t.tipSwipeHint;
         }
     }
 
@@ -1172,6 +1371,7 @@ export class GameApp extends Component {
         this.gestureTouchId = -1;
         this.gestureStart = null;
         this.dialogOpen = true;
+        this.helpDialogOpen = false;
         this.dialogLayer.active = true;
 
         // Redraw full-screen dimmed backdrop while layer is active so Graphics always flushes
@@ -1210,7 +1410,7 @@ export class GameApp extends Component {
     private showLevelPicker(upgraded = false): void {
         this.highlightMove(this.guide);
         this.prepareDialog(744, 1080, 56);
-        buildLevelPicker(this.dialogCard, this.assets, this.saves.data, this.bindPress.bind(this), level => {
+        buildLevelPicker(this.dialogCard, this.assets, this.saves.data, this.lang, this.bindPress.bind(this), level => {
             this.closeDialog();
             if (level !== this.level) {
                 NativeBridge.haptic('light');
@@ -1220,12 +1420,267 @@ export class GameApp extends Component {
         this.animateDialog();
     }
 
-    private showHelpDialog(): void {
-        const msg =
-            '① 点击箭头或滑动，一次串起整行或整列，跳过空位。\n\n' +
-            '② 水果依次上签。连续三个相同的立即消除，剩下的留到下一签。\n\n' +
-            '③ 竹签装满 7 颗还没消掉就会失败。清空果盘和竹签即可过关。';
-        this.showDialog('怎么玩？', msg, [{ label: '知道了', primary: true, onClick: () => {} }], 'SSS', true);
+    private showLossDialog(): void {
+        const title = this.stack.length >= MAX_STACK ? this.t.lossTitleFull : this.t.lossTitleClose;
+        if (!requiresAdForHint(this.level)) {
+            this.showDialog(
+                title,
+                this.t.lossMessageSimple,
+                [
+                    { label: this.t.lossRestart, primary: false, onClick: () => this.restartCurrentLevel() },
+                    { label: this.t.lossUndo, primary: true, onClick: () => this.undoMove() },
+                ],
+                'B',
+                false,
+                true,
+            );
+            return;
+        }
+
+        const cardW = 704;
+        const cardH = 668;
+        this.prepareDialog(cardW, cardH, 66);
+
+        const artY = cardH * 0.5 - 94;
+        const sf = this.assets.getSkewered('B');
+        createSprite('Art_0', this.dialogCard, sf, 120, 120, 0, artY);
+        for (const dir of [-1, 1]) {
+            const x = dir * 100;
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 46, 46, x, artY + 22);
+            createSprite('Twinkle', this.dialogCard, this.assets.get('spark'), 28, 28, x + dir * 22, artY - 18);
+        }
+
+        const headingY = artY - 102;
+        createLabel('Heading', this.dialogCard, {
+            text: title,
+            size: 48,
+            color: '#713621',
+            w: cardW - 80,
+            h: 64,
+            y: headingY,
+            shrink: true,
+        });
+
+        createLabel('Message', this.dialogCard, {
+            text: this.t.lossMessageRescue,
+            size: 29,
+            color: '#713621',
+            bold: false,
+            w: cardW - 84,
+            h: 120,
+            y: headingY - 104,
+            align: Label.HorizontalAlign.CENTER,
+            wrap: true,
+            lineHeight: 42,
+        });
+
+        // Primary rewarded rescue button
+        const rescueBtnW = 596;
+        const rescueBtnY = -cardH * 0.5 + 196;
+        const rescueBtn = createUINode('RescueAdBtn', this.dialogCard, rescueBtnW, 96, 0, rescueBtnY);
+        drawActionButton(rescueBtn, rescueBtnW, true);
+        createLabel('Text', rescueBtn, {
+            text: this.t.lossWatchAdRescue,
+            size: 35,
+            color: '#ffffff',
+            w: rescueBtnW - 36,
+            h: 60,
+            shrink: true,
+        });
+        this.bindPress(rescueBtn, () => {
+            this.closeDialog();
+            void this.onRescuePressed();
+        });
+
+        // Secondary free row: Restart + Undo
+        const subY = -cardH * 0.5 + 84;
+        const subW = 286;
+        const subButtons = [
+            { id: 'RestartBtn', label: this.t.lossRestart, x: -155, onClick: () => this.restartCurrentLevel() },
+            { id: 'UndoDialogBtn', label: this.t.lossUndo, x: 155, onClick: () => this.undoMove() },
+        ];
+        for (const sb of subButtons) {
+            const btnNode = createUINode(sb.id, this.dialogCard, subW, 88, sb.x, subY);
+            drawPanel(btnNode, {
+                w: subW,
+                h: 88,
+                r: 40,
+                borderWidth: 4,
+                fill: '#fff1cb',
+                border: '#d09257',
+                bottomShadow: '#ba7440',
+                bottomShadowH: 6,
+                insetBottom: '#ffda95',
+                topHighlight: '#fffdf1',
+            });
+            createLabel('Text', btnNode, {
+                text: sb.label,
+                size: 32,
+                color: '#81411d',
+                w: subW - 28,
+                h: 52,
+                shrink: true,
+            });
+            this.bindPress(btnNode, () => {
+                this.closeDialog();
+                sb.onClick();
+            });
+        }
+
+        this.animateDialog();
+    }
+
+    private showHelpDialog(animate = true): void {
+        const showPrivacyOptions = NativeBridge.isPrivacyOptionsRequired();
+        const cardW = 716;
+        const cardH = 920;
+        this.prepareDialog(cardW, cardH, 60);
+        this.helpDialogOpen = true;
+
+        const artY = cardH * 0.5 - 84;
+        const gap = 122;
+        ['S', 'S', 'S'].forEach((ch, idx) => {
+            const x = (idx - 1) * gap;
+            const side = Math.sign(x);
+            const art = createSprite(`Art_${idx}`, this.dialogCard, this.assets.get(ch), 108, 108, x, artY - Math.abs(side) * 10);
+            art.node.setRotationFromEuler(0, 0, -side * 12);
+        });
+        for (const dir of [-1, 1]) {
+            const x = dir * (gap + 96);
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 44, 44, x, artY + 20);
+        }
+
+        const headingY = artY - 96;
+        createLabel('Heading', this.dialogCard, {
+            text: this.t.helpTitle,
+            size: 46,
+            color: '#713621',
+            w: cardW - 80,
+            h: 62,
+            y: headingY,
+            shrink: true,
+        });
+
+        const { node: msgNode, label: msgLabel } = createLabel('Message', this.dialogCard, {
+            text: this.t.helpBody,
+            size: 27,
+            color: '#713621',
+            bold: false,
+            w: cardW - 96,
+            h: 320,
+            y: headingY - 48,
+            align: Label.HorizontalAlign.LEFT,
+            wrap: true,
+            lineHeight: 38,
+        });
+        msgNode.getComponent(UITransform)!.setAnchorPoint(0.5, 1);
+        msgLabel.verticalAlign = Label.VerticalAlign.TOP;
+
+        // Language toggle row
+        const langRowY = -cardH * 0.5 + 278;
+        createLabel('LangLabel', this.dialogCard, {
+            text: this.t.settingsLanguage,
+            size: 28,
+            color: '#713621',
+            w: 180,
+            h: 44,
+            x: -206,
+            y: langRowY,
+            align: Label.HorizontalAlign.LEFT,
+            shrink: true,
+        });
+        const langChoices: Array<{ code: Lang; label: string; x: number }> = [
+            { code: 'en', label: 'English', x: 58 },
+            { code: 'zh', label: '中文', x: 224 },
+        ];
+        for (const item of langChoices) {
+            const active = this.lang === item.code;
+            const btn = createUINode(`Lang_${item.code}`, this.dialogCard, 152, 60, item.x, langRowY);
+            drawPanel(btn, {
+                w: 152,
+                h: 60,
+                r: 26,
+                borderWidth: 3,
+                fill: active ? '#ff6546' : '#fff1cb',
+                border: active ? '#cb4633' : '#d09257',
+                bottomShadow: active ? '#b63e2a' : '#ba7440',
+                bottomShadowH: 5,
+            });
+            createLabel('Text', btn, {
+                text: item.label,
+                size: 26,
+                color: active ? '#ffffff' : '#713621',
+                w: 136,
+                h: 40,
+                shrink: true,
+            });
+            this.bindPress(btn, () => {
+                if (this.lang !== item.code) {
+                    NativeBridge.haptic('light');
+                    this.applyLanguage(item.code);
+                    this.showHelpDialog(false);
+                }
+            });
+        }
+
+        // Privacy Policy (+ UMP Privacy Settings when required)
+        const privacyY = -cardH * 0.5 + 190;
+        if (showPrivacyOptions) {
+            const pBtnW = 286;
+            const policyBtn = createUINode('PrivacyPolicyBtn', this.dialogCard, pBtnW, 64, -152, privacyY);
+            drawPanel(policyBtn, {
+                w: pBtnW, h: 64, r: 26, borderWidth: 3,
+                fill: '#fff9eb', border: '#cf8c54', bottomShadow: '#ba7440', bottomShadowH: 5,
+            });
+            createLabel('Text', policyBtn, {
+                text: this.t.privacyPolicy, size: 25, color: '#713621', w: pBtnW - 24, h: 42, shrink: true,
+            });
+            this.bindPress(policyBtn, () => {
+                NativeBridge.haptic('light');
+                NativeBridge.openUrl(APP_CONFIG.PRIVACY_POLICY_URL);
+            });
+
+            const optBtn = createUINode('PrivacyOptionsBtn', this.dialogCard, pBtnW, 64, 152, privacyY);
+            drawPanel(optBtn, {
+                w: pBtnW, h: 64, r: 26, borderWidth: 3,
+                fill: '#fff9eb', border: '#cf8c54', bottomShadow: '#ba7440', bottomShadowH: 5,
+            });
+            createLabel('Text', optBtn, {
+                text: this.t.privacyOptions, size: 25, color: '#713621', w: pBtnW - 24, h: 42, shrink: true,
+            });
+            this.bindPress(optBtn, () => {
+                NativeBridge.haptic('light');
+                NativeBridge.showPrivacyOptions();
+            });
+        } else {
+            const policyBtn = createUINode('PrivacyPolicyBtn', this.dialogCard, 590, 64, 0, privacyY);
+            drawPanel(policyBtn, {
+                w: 590, h: 64, r: 26, borderWidth: 3,
+                fill: '#fff9eb', border: '#cf8c54', bottomShadow: '#ba7440', bottomShadowH: 5,
+            });
+            createLabel('Text', policyBtn, {
+                text: this.t.privacyPolicy, size: 26, color: '#713621', w: 540, h: 42, shrink: true,
+            });
+            this.bindPress(policyBtn, () => {
+                NativeBridge.haptic('light');
+                NativeBridge.openUrl(APP_CONFIG.PRIVACY_POLICY_URL);
+            });
+        }
+
+        // Primary dismiss button
+        const okBtn = createUINode('Option_0', this.dialogCard, 590, 96, 0, -cardH * 0.5 + 86);
+        drawActionButton(okBtn, 590, true);
+        createLabel('Text', okBtn, {
+            text: this.t.helpGotIt,
+            size: 36,
+            color: '#ffffff',
+            w: 540,
+            h: 60,
+            shrink: true,
+        });
+        this.bindPress(okBtn, () => this.closeDialog());
+
+        if (animate) this.animateDialog();
     }
 
     private showDialog(
@@ -1268,6 +1723,7 @@ export class GameApp extends Component {
             w: cardW - 80,
             h: 66,
             y: headingY,
+            shrink: true,
         });
 
         // Body message
@@ -1313,8 +1769,9 @@ export class GameApp extends Component {
                 text: b.label,
                 size: 36,
                 color: b.primary ? '#ffffff' : '#81411d',
-                w: btnW - 20,
+                w: btnW - 28,
                 h: 60,
+                shrink: true,
             });
             this.bindPress(btnNode, () => {
                 this.closeDialog();
@@ -1336,6 +1793,7 @@ export class GameApp extends Component {
 
     private closeDialog(): void {
         this.dialogOpen = false;
+        this.helpDialogOpen = false;
         this.dialogLayer.active = false;
     }
 
@@ -1366,7 +1824,7 @@ export class GameApp extends Component {
         });
 
         this.debugInfoLabel = createLabel('DebugInfo', bar, {
-            text: '通关方式: 计算中...',
+            text: this.t.debugComputing,
             size: 25,
             color: '#fff4d4',
             w: 446,
@@ -1389,7 +1847,7 @@ export class GameApp extends Component {
             insetBottomH: 4,
         });
         const btnLabel = createLabel('Text', btnNode, {
-            text: '选择方式',
+            text: this.t.debugPickWay,
             size: 24,
             color: '#6b3019',
             w: 168,
@@ -1430,10 +1888,10 @@ export class GameApp extends Component {
         }
 
         if (this.autoPlaying) {
-            this.debugInfoLabel.string = `演示方式 ${this.autoPlayLabel} · 步骤 ${this.autoPlayStep}/${this.autoPlayTotal}`;
+            this.debugInfoLabel.string = this.t.debugDemoProgress(this.autoPlayLabel, this.autoPlayStep, this.autoPlayTotal);
             this.debugActionDisabled = false;
             this.debugActionOpacity.opacity = 255;
-            this.debugActionLabel.string = '停止演示';
+            this.debugActionLabel.string = this.t.debugStopDemo;
             this.debugActionLabel.color = hex('#ffffff');
             drawPanel(this.debugActionNode, {
                 w: 182,
@@ -1461,25 +1919,25 @@ export class GameApp extends Component {
         this.debugActionLabel.color = hex('#6b3019');
 
         if (!this.debugSolutions) {
-            this.debugInfoLabel.string = '通关方式: 统计中...';
+            this.debugInfoLabel.string = this.t.debugCounting;
             this.debugActionDisabled = true;
             this.debugActionOpacity.opacity = 140;
-            this.debugActionLabel.string = '统计中';
+            this.debugActionLabel.string = this.t.debugCountingBtn;
             return;
         }
 
         const totalStr = formatWayCount(this.debugSolutions.totalWays);
         if (this.session.steps > 0 && this.session.status === 'playing') {
             const rem = this.debugSolutions.countFrom(this.board, this.stack);
-            this.debugInfoLabel.string = `本关 ${totalStr} 种 · 当前剩 ${formatWayCount(rem)} 种`;
+            this.debugInfoLabel.string = this.t.debugSummaryRemain(totalStr, formatWayCount(rem));
         } else {
-            this.debugInfoLabel.string = `本关共 ${totalStr} 种通关方式`;
+            this.debugInfoLabel.string = this.t.debugSummaryTotal(totalStr);
         }
 
         const canOpen = !this.busy && this.debugSolutions.totalWays > 0;
         this.debugActionDisabled = !canOpen;
         this.debugActionOpacity.opacity = canOpen ? 255 : 140;
-        this.debugActionLabel.string = '选择方式';
+        this.debugActionLabel.string = this.t.debugPickWay;
     }
 
     private showDebugSolutionsDialog(animate: boolean): void {
@@ -1507,7 +1965,7 @@ export class GameApp extends Component {
 
         // Header
         createLabel('DebugTitle', this.dialogCard, {
-            text: `第 ${this.level + 1} 关 · 通关方式选择`,
+            text: this.t.debugDialogTitle(this.level + 1),
             size: 40,
             color: '#713621',
             w: cardW - 72,
@@ -1517,7 +1975,7 @@ export class GameApp extends Component {
         });
 
         createLabel('DebugSubtitle', this.dialogCard, {
-            text: `共 ${formatWayCount(solutions.totalWays)} 种完成方式 · 最少 ${solutions.minSteps} 步 · ${openings.length} 个可通关开局`,
+            text: this.t.debugDialogSubtitle(formatWayCount(solutions.totalWays), solutions.minSteps, openings.length),
             size: 24,
             color: '#a3572c',
             bold: false,
@@ -1541,8 +1999,8 @@ export class GameApp extends Component {
             bottomShadowH: 4,
         });
         const filterText = activeOpening
-            ? `开局: ${formatMoveShort(activeOpening.move)} (${formatWayCount(activeOpening.ways)}种) ▾`
-            : `开局筛选: 全部 (${openings.length}个) ▾`;
+            ? this.t.debugFilterOpening(formatMoveShort(activeOpening.move, this.lang), formatWayCount(activeOpening.ways))
+            : this.t.debugFilterAll(openings.length);
         createLabel('FilterText', filterBtn, {
             text: filterText,
             size: 23,
@@ -1570,7 +2028,7 @@ export class GameApp extends Component {
             bottomShadowH: 4,
         });
         createLabel('RandPageText', randPageBtn, {
-            text: '随机换页',
+            text: this.t.debugRandPage,
             size: 22,
             color: '#713621',
             w: 120,
@@ -1595,7 +2053,7 @@ export class GameApp extends Component {
             bottomShadowH: 4,
         });
         createLabel('RandRunText', randRunBtn, {
-            text: '随机执行',
+            text: this.t.debugRandRun,
             size: 23,
             color: '#ffffff',
             w: 136,
@@ -1629,7 +2087,7 @@ export class GameApp extends Component {
             });
 
             createLabel('Idx', itemNode, {
-                text: `方式 #${formatWayCount(entry.index + 1)}  ·  ${entry.moves.length} 步`,
+                text: this.t.debugWayItem(formatWayCount(entry.index + 1), entry.moves.length),
                 size: 24,
                 color: '#713621',
                 w: 440,
@@ -1643,7 +2101,7 @@ export class GameApp extends Component {
             const goBadge = createUINode('GoBadge', itemNode, 144, 38, 240, 22);
             drawPanel(goBadge, { w: 144, h: 38, r: 16, fill: '#ffd659', border: '#c46c2b', borderWidth: 2 });
             createLabel('GoText', goBadge, {
-                text: '按此完成 ▶',
+                text: this.t.debugRunThis,
                 size: 21,
                 color: '#713621',
                 w: 132,
@@ -1652,7 +2110,7 @@ export class GameApp extends Component {
             });
 
             createLabel('Route', itemNode, {
-                text: formatRouteShort(entry.moves),
+                text: formatRouteShort(entry.moves, this.lang),
                 size: 22,
                 color: '#a3572c',
                 bold: false,
@@ -1695,17 +2153,17 @@ export class GameApp extends Component {
             });
         };
 
-        addSmallBtn('FirstPageBtn', '首页', -280, 96, canPrev, () => {
+        addSmallBtn('FirstPageBtn', this.t.debugFirstPage, -280, 96, canPrev, () => {
             this.debugPage = 0;
             this.showDebugSolutionsDialog(false);
         });
-        addSmallBtn('PrevPageBtn', '◀ 上页', -164, 114, canPrev, () => {
+        addSmallBtn('PrevPageBtn', this.t.debugPrevPage, -164, 114, canPrev, () => {
             this.debugPage -= 1;
             this.showDebugSolutionsDialog(false);
         });
 
         createLabel('PageIndicator', this.dialogCard, {
-            text: `${formatWayCount(this.debugPage + 1)} / ${formatWayCount(totalPages)} 页`,
+            text: this.t.debugPageIndicator(formatWayCount(this.debugPage + 1), formatWayCount(totalPages)),
             size: 22,
             color: '#713621',
             w: 204,
@@ -1715,11 +2173,11 @@ export class GameApp extends Component {
             shrink: true,
         });
 
-        addSmallBtn('NextPageBtn', '下页 ▶', 164, 114, canNext, () => {
+        addSmallBtn('NextPageBtn', this.t.debugNextPage, 164, 114, canNext, () => {
             this.debugPage += 1;
             this.showDebugSolutionsDialog(false);
         });
-        addSmallBtn('LastPageBtn', '末页', 280, 96, canNext, () => {
+        addSmallBtn('LastPageBtn', this.t.debugLastPage, 280, 96, canNext, () => {
             this.debugPage = totalPages - 1;
             this.showDebugSolutionsDialog(false);
         });
@@ -1737,7 +2195,7 @@ export class GameApp extends Component {
             bottomShadowH: 6,
         });
         createLabel('CloseText', closeBtn, {
-            text: '关闭',
+            text: this.t.debugClose,
             size: 32,
             color: '#81411d',
             w: 300,
@@ -1783,7 +2241,12 @@ export class GameApp extends Component {
                 this.autoPlayStep = i + 1;
                 this.updateDebugBar();
                 this.highlightMove(move);
-                this.tipLabel.string = `[DEBUG] 方式 ${this.autoPlayLabel} (${i + 1}/${moves.length})：${describeMove(move)}`;
+                this.tipLabel.string = this.t.debugRunningTip(
+                    this.autoPlayLabel,
+                    i + 1,
+                    moves.length,
+                    describeMove(move, this.lang),
+                );
                 await this.waitSec(0.22);
                 if (!this.isValid || !this.autoPlaying || token !== this.autoPlayToken) return;
 

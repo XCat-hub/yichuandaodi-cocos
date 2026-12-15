@@ -3,7 +3,7 @@ import { ImageAsset, resources, SpriteFrame, Texture2D } from 'cc';
 const EXPECTED_TEXTURES = [
     'S', 'O', 'P', 'B', 'G',
     'S_skewered', 'O_skewered', 'P_skewered', 'B_skewered', 'G_skewered',
-    'leaf', 'spark', 'logo', 'dot', 'skewer', 'tray', 'blossom', 'icon_grid',
+    'leaf', 'spark', 'logo', 'logo_en', 'dot', 'skewer', 'tray', 'blossom', 'icon_grid',
     'icon_help', 'icon_sound_on', 'icon_sound_off',
     'icon_undo', 'icon_reset', 'icon_hint', 'icon_arrow',
 ];
