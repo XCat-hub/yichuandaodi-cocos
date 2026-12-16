@@ -1,4 +1,5 @@
 import { computeDailyStreak, getDailyStars, isValidDateKey } from './DailyChallenge';
+import { TOTAL_CELLS } from './GameEngine';
 import { GameSession, validDailyResume, validResume } from './GameSession';
 import type { DailyResumeState, ResumeState } from './GameSession';
 import { isValidLang } from './I18n';
@@ -34,7 +35,8 @@ interface StoragePort {
     setItem(key: string, value: string): void;
 }
 
-const KEY = 'yichuandaodi_save_v4';
+const KEY = 'yichuandaodi_save_v5';
+const V4_KEY = 'yichuandaodi_save_v4';
 const V3_KEY = 'yichuandaodi_save_v3';
 const V2_KEY = 'yichuandaodi_save_v2';
 const V1_KEY = 'yichuandaodi_save_v1';
@@ -45,15 +47,15 @@ function validLevel(value: number): boolean {
 }
 
 function validMoveCount(value: unknown): value is number {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 6 && value <= 11;
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= TOTAL_CELLS;
 }
 
 function validStarRating(value: unknown): value is StarRating {
     return value === 1 || value === 2 || value === 3;
 }
 
-function decode(data: Partial<SaveData>, sourceVersion: 'v4' | 'v3' | 'v2' | 'v1'): SaveData {
-    const migrating = sourceVersion !== 'v4';
+function decode(data: Partial<SaveData>, sourceVersion: 'v5' | 'v4' | 'v3' | 'v2' | 'v1'): SaveData {
+    const migrating = sourceVersion !== 'v5';
     const rawCurrent = validLevel(data.currentLevel!) ? data.currentLevel! : 0;
     const rawUnlocked = validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0;
 
@@ -133,7 +135,14 @@ export class SaveManager {
         const stored = this.read(KEY);
         if (stored) {
             this.migrated = false;
-            this.data = decode(stored, 'v4');
+            this.data = decode(stored, 'v5');
+            return;
+        }
+        const v4 = this.read(V4_KEY);
+        if (v4) {
+            this.migrated = true;
+            this.data = decode(v4, 'v4');
+            this.flush(); // Leave previous campaigns intact for rollback.
             return;
         }
         const v3 = this.read(V3_KEY);
@@ -158,7 +167,7 @@ export class SaveManager {
             return;
         }
         this.migrated = false;
-        this.data = decode({}, 'v4');
+        this.data = decode({}, 'v5');
     }
 
     private read(key: string): Partial<SaveData> | null {

@@ -1,5 +1,7 @@
 import { Graphics, Label, Node } from 'cc';
 import { CAMPAIGN } from '../core/Campaign';
+import { getDailyChallenge } from '../core/DailyChallenge';
+import { boardFeatures } from '../core/GameEngine';
 import { getStrings } from '../core/I18n';
 import type { Lang } from '../core/I18n';
 import {
@@ -101,8 +103,16 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         insetBottomH: 6,
     });
 
+    const dailyInfo = getDailyChallenge(todayKey);
+    const dailyFeat = boardFeatures(dailyInfo.board);
+    const dailyTags: string[] = [];
+    if (dailyFeat.hasWild) dailyTags.push(t.tagWild);
+    if (dailyFeat.isShaped) dailyTags.push(t.tagShaped);
+    if (dailyFeat.hasObstacle) dailyTags.push(t.tagObstacle);
+    const dailyTagSuffix = dailyTags.length ? `  [${dailyTags.join('·')}]` : '';
+
     createLabel('DailyTitle', dailyCard, {
-        text: t.pickerDailyTitle(todayKey),
+        text: t.pickerDailyTitle(todayKey) + (dailyDone ? '' : dailyTagSuffix),
         size: 27,
         color: dailyDone ? '#1f5e3f' : '#7a3c16',
         w: dailyDone ? 350 : 476,
@@ -243,6 +253,26 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
             shrink: true,
             color: locked ? '#89765d' : current ? '#ffffff' : best ? '#246445' : '#713621',
         });
+
+        // Subtle mechanic indicator pips in top-right corner of tile
+        const feat = boardFeatures(CAMPAIGN[level]);
+        const pipColors: string[] = [];
+        if (feat.hasWild) pipColors.push('#f59e0b');     // Gold: Wild Starfruit
+        if (feat.isShaped) pipColors.push('#14b8a6');    // Teal: Shaped Tray
+        if (feat.hasObstacle) pipColors.push('#8b4513'); // Wood: Wooden Blocker
+        if (pipColors.length > 0) {
+            for (let p = 0; p < pipColors.length; p++) {
+                const px = 46 - p * 14;
+                const py = 58;
+                g.fillColor = hex(locked ? '#cfc2aa' : pipColors[p]);
+                g.circle(px, py, 5.2);
+                g.fill();
+                g.strokeColor = hex(locked ? '#efe7d6' : '#fffdf5');
+                g.lineWidth = 1.6;
+                g.circle(px, py, 5.2);
+                g.stroke();
+            }
+        }
 
         if (locked) {
             g.strokeColor = g.fillColor = hex('#b1a187');

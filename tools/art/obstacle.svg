@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="crateFrame" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d89253"/>
+      <stop offset="50%" stop-color="#bc6f35"/>
+      <stop offset="100%" stop-color="#984f22"/>
+    </linearGradient>
+    <linearGradient id="crateInner" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a85e2a"/>
+      <stop offset="100%" stop-color="#7c3e18"/>
+    </linearGradient>
+    <linearGradient id="braceWood" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e9aa67"/>
+      <stop offset="100%" stop-color="#ba6d33"/>
+    </linearGradient>
+    <radialGradient id="rivet" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#fff4c4"/>
+      <stop offset="55%" stop-color="#e3a645"/>
+      <stop offset="100%" stop-color="#8f511b"/>
+    </radialGradient>
+    <clipPath id="innerClip">
+      <rect x="34" y="34" width="124" height="114" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <!-- Soft 3D drop base shadow -->
+  <rect x="16" y="24" width="160" height="156" rx="28" fill="#5e280d" opacity="0.28"/>
+
+  <!-- 3D bottom lip of sturdy wood stopper block -->
+  <rect x="16" y="20" width="160" height="154" rx="26" fill="#773815" stroke="#53230c" stroke-width="7"/>
+
+  <!-- Main wooden crate face -->
+  <rect x="16" y="14" width="160" height="148" rx="26" fill="url(#crateFrame)" stroke="#5c280e" stroke-width="7"/>
+
+  <!-- Top bevel highlight -->
+  <rect x="28" y="21" width="136" height="8" rx="4" fill="#ffe1a8" opacity="0.55"/>
+
+  <!-- Recessed inner panel -->
+  <rect x="34" y="34" width="124" height="114" rx="14" fill="url(#crateInner)" stroke="#622b10" stroke-width="4.5"/>
+
+  <!-- Inner planks + sturdy X cross-brace -->
+  <g clip-path="url(#innerClip)">
+    <!-- Horizontal plank seams -->
+    <line x1="34" y1="72" x2="158" y2="72" stroke="#5c270d" stroke-width="3.5" opacity="0.65"/>
+    <line x1="34" y1="110" x2="158" y2="110" stroke="#5c270d" stroke-width="3.5" opacity="0.65"/>
+
+    <!-- Diagonal cross beams (communicates "STOP / BLOCKED" naturally in wood-stall theme) -->
+    <path d="M22 44 L44 22 L170 148 L148 170 Z" fill="url(#braceWood)" stroke="#5c280e" stroke-width="4.5"/>
+    <path d="M148 22 L170 44 L44 170 L22 148 Z" fill="url(#braceWood)" stroke="#5c280e" stroke-width="4.5"/>
+
+    <!-- Wood grain highlights on beams -->
+    <line x1="46" y1="42" x2="146" y2="142" stroke="#ffe5b4" stroke-width="3" opacity="0.45" stroke-linecap="round"/>
+    <line x1="146" y1="42" x2="46" y2="142" stroke="#ffe5b4" stroke-width="3" opacity="0.45" stroke-linecap="round"/>
+  </g>
+
+  <!-- Re-stroke inner panel frame cleanly over braces -->
+  <rect x="34" y="34" width="124" height="114" rx="14" fill="none" stroke="#5c280e" stroke-width="5"/>
+
+  <!-- Center brass shield stud -->
+  <circle cx="96" cy="91" r="14" fill="url(#rivet)" stroke="#653110" stroke-width="4"/>
+  <circle cx="92" cy="87" r="3.5" fill="#fffbe0" opacity="0.9"/>
+
+  <!-- 4 corner brass rivets -->
+  <circle cx="31" cy="30" r="6.5" fill="url(#rivet)" stroke="#653110" stroke-width="2.5"/>
+  <circle cx="161" cy="30" r="6.5" fill="url(#rivet)" stroke="#653110" stroke-width="2.5"/>
+  <circle cx="31" cy="146" r="6.5" fill="url(#rivet)" stroke="#653110" stroke-width="2.5"/>
+  <circle cx="161" cy="146" r="6.5" fill="url(#rivet)" stroke="#653110" stroke-width="2.5"/>
+</svg>

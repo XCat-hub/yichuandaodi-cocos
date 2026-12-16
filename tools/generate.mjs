@@ -1,10 +1,12 @@
 import { analyze } from './difficulty.mjs';
 import { engine, solver } from './core.mjs';
 
+const { NORMAL_FRUIT_CODES, WILD_FRUIT, validateBoard } = engine;
+
 let seed = 137419;
 function roll(n) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return Math.floor(seed / 4294967296 * n);
+    return Math.floor((seed / 4294967296) * n);
 }
 function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -14,38 +16,61 @@ function shuffle(a) {
     return a;
 }
 
-// Plant a few independently clearable lines, then mix the remaining triples.
-// The solver still has to prove that the whole board can be cleared.
-function candidate(free, colors) {
-    const deck = shuffle(Array.from({ length: 12 }, (_, i) => engine.FRUIT_CODES[i % colors]));
-    const rows = [];
-    for (let i = 0; i < free; i++) {
-        const x = deck.pop(), y = deck.pop();
-        const k = roll(4);
-        rows.push(x.repeat(k) + y.repeat(3) + x.repeat(3 - k));
+const TEMPLATES = {
+    full: '....................................',
+    diagCut: '__...._...........................__'.replace('...__', '..._....__').slice(0, 36),
+    uBasket: '..__....__....__....................',
+    stageArch: '__..__' + '........................' + '..__..',
+    lStage: '...___' + '...___' + '...___' + '......' + '......' + '......',
+    octagon: '__..__' + '_...._' + '......' + '......' + '_...._' + '__..__',
+    hourglass: '......' + '_...._' + '__..__' + '__..__' + '_...._' + '......',
+    obsTriDiag: '......' + '.#....' + '......' + '...#..' + '......' + '....#.',
+    corners2Obs: '_...._' + '......' + '..#...' + '...#..' + '......' + '_...._',
+    donut2Obs: '......' + '.#....' + '..__..' + '..__..' + '....#.' + '......',
+};
+TEMPLATES.diagCut = '__....' + '_.....' + '......' + '......' + '....._' + '....__';
+
+// Plant a few independently clearable lines on full trays, or fill shaped/obstacle templates.
+function candidate(templateName, colors, wilds) {
+    const tpl = TEMPLATES[templateName] ?? TEMPLATES.full;
+    const slots = [];
+    for (let i = 0; i < 36; i++) if (tpl[i] === '.') slots.push(i);
+    const triples = slots.length / 3;
+    const palette = shuffle(NORMAL_FRUIT_CODES.slice()).slice(0, colors);
+    const deck = [];
+    for (let i = 0; i < triples; i++) {
+        const c = palette[i % colors];
+        deck.push(c, c, c);
     }
-    const rest = deck.flatMap(c => [c,c,c]);
-    if (roll(2)) shuffle(rest);
-    else for (let j = 0; j < rest.length; j += 6) rest.splice(j, 6, ...shuffle(rest.slice(j, j+6)));
-    while (rest.length) rows.push(rest.splice(0,6).join(''));
-    const board = shuffle(rows).join('');
-    return roll(2) ? board : [...board].map((_,i) => board[i % 6 * 6 + Math.floor(i / 6)]).join('');
+    if (wilds > 0) {
+        const pick = shuffle(Array.from({ length: triples }, (_, i) => i)).slice(0, Math.min(wilds, triples));
+        for (const t of pick) deck[t * 3] = WILD_FRUIT;
+    }
+    shuffle(deck);
+    const chars = tpl.split('');
+    for (let i = 0; i < slots.length; i++) chars[slots[i]] = deck[i];
+    return chars.join('');
 }
 
-// Generate a shortlist for manual playtesting. Campaign.ts pairs each selected
-// board with its own advice, so a random batch should never overwrite it.
-const count = Number(process.argv[2] ?? 100);
+const args = process.argv.slice(2);
+const count = Number(args.find(a => !a.startsWith('--')) ?? 100);
+const shapeArg = args.find(a => a.startsWith('--shape='))?.split('=')[1] ?? 'full';
+const wildsArg = Number(args.find(a => a.startsWith('--wilds='))?.split('=')[1] ?? 0);
 if (!Number.isSafeInteger(count) || count < 1) throw RangeError('Expected a positive candidate count');
+
 const candidates = [];
 for (let j = 0; j < count; j++) {
-    const free = roll(4);
-    const board = candidate(free, 3 + roll(3));
-    if (!solver.solveBoard(board, '', 2200)) continue;
-    const r = analyze(board);
-    if (r.openings.length >= 2 && r.turns > 0) candidates.push(r);
+    const board = candidate(shapeArg, 3 + roll(3), wildsArg);
+    if (!validateBoard(board) || !solver.solveBoard(board, '', 2200)) continue;
+    const r = analyze(board, 24000);
+    if (r && r.openings.length >= 2 && r.turns > 0) candidates.push(r);
 }
-console.log('难度分,可通关开局,可双消开局,最少步数,最少横竖切换,最少留果步数,最低峰值,最少无消除步数,果盘');
-for (const r of candidates.sort((a,b) => a.score - b.score)) {
-    console.log([r.score.toFixed(4), r.openings.length, r.doubles.length, r.min,
-        r.turns, r.carry, r.minPeak, r.blanks, r.board].join(','));
+console.log('难度分,可通关开局,可双消开局,最少步数,最少横竖切换,最少留果步数,最低峰值,最少无消除步数,水果数,星果,木块,空缺,果盘');
+for (const r of candidates.sort((a, b) => a.score - b.score)) {
+    console.log([
+        r.score.toFixed(4), r.openings.length, r.doubles.length, r.min,
+        r.turns, r.carry, r.minPeak, r.blanks,
+        r.features.totalFruits, r.features.wildCount, r.features.obstacleCount, r.features.voidCount,
+        r.board,
+    ].join(','));
 }

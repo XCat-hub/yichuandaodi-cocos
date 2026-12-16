@@ -93,7 +93,16 @@ for (const level of selection) {
     assert.ok(r.openings.length >= (chapter === 0 ? 6 : chapter <= 2 ? 4 : 2), 'Too few openings at level ' + level);
     if (level >= 4) assert.ok(r.turns >= 1, 'Expected turns >= 1 at level ' + level);
     if (chapter >= 2) assert.ok(r.turns >= 2, 'Expected turns >= 2 at level ' + level);
-    if (level === CAMPAIGN.length) assert.ok(r.turns >= 6 && r.min >= 10 && r.blanks >= 2);
+    if (level === CAMPAIGN.length) {
+        assert.ok(r.turns >= 6 && r.min >= 10 && r.blanks >= 2);
+        assert.ok(
+            r.features.hasWild && r.features.isShaped && r.features.hasObstacle,
+            'Expected finale level 70 to combine wild starfruit, shaped tray, and wooden blockers',
+        );
+    }
+    if (chapter === 1) assert.ok(r.features.hasWild, 'Expected wild starfruit in Chapter 2 at level ' + level);
+    if (chapter === 2) assert.ok(r.features.isShaped, 'Expected shaped tray in Chapter 3 at level ' + level);
+    if (chapter === 3) assert.ok(r.features.hasObstacle, 'Expected wooden blocker in Chapter 4 at level ' + level);
 
     const game = new GameSession(idx);
     while (game.status === 'playing') {
@@ -102,7 +111,7 @@ for (const level of selection) {
         assert.equal(frames.at(-1).board, game.position.board);
         assert.equal(frames.at(-1).stack, game.position.stack);
         if (game.status === 'playing') assert.ok(validResume(game.checkpoint(), idx));
-        assert.ok(game.steps <= 11);
+        assert.ok(game.steps <= 18);
     }
     assert.equal(game.status, 'won');
 }
@@ -124,10 +133,19 @@ if (check) {
         const game = new GameSession(-1, null, { dateKey: '2026-01-01', board: entry.board });
         while (game.status === 'playing') {
             assert.ok(game.play(game.hint()), `Broken hint on daily board #${i + 1}`);
-            assert.ok(game.steps <= 11);
+            assert.ok(game.steps <= 18);
         }
         assert.equal(game.status, 'won');
     }
+
+    const dailyFeatures = DAILY_POOL.map(d => engine.boardFeatures(d.board));
+    assert.ok(dailyFeatures.some(f => f.hasWild), 'Expected wild starfruit boards in daily pool');
+    assert.ok(dailyFeatures.some(f => f.isShaped), 'Expected shaped tray boards in daily pool');
+    assert.ok(dailyFeatures.some(f => f.hasObstacle), 'Expected wooden blocker boards in daily pool');
+    assert.ok(
+        dailyFeatures.some(f => f.hasWild && f.isShaped && f.hasObstacle),
+        'Expected combined special boards in daily pool',
+    );
 
     console.error(
         `Verified ${selection.length} campaign levels (${CHAPTER_COUNT} chapters, intra-chapter gap ${minIntraGap.toFixed(4)}..${maxIntraGap.toFixed(4)}) and ${DAILY_POOL.length} daily boards.`,

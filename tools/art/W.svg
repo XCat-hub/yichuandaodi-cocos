@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <radialGradient id="starBody" cx="46%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#fff9b8"/>
+      <stop offset="44%" stop-color="#ffd53d"/>
+      <stop offset="78%" stop-color="#ff993b"/>
+      <stop offset="100%" stop-color="#ff587a"/>
+    </radialGradient>
+    <linearGradient id="rainbowSweep" x1="8%" y1="12%" x2="94%" y2="88%">
+      <stop offset="0%" stop-color="#ff5e92" stop-opacity="0.46"/>
+      <stop offset="28%" stop-color="#ffdd3c" stop-opacity="0.12"/>
+      <stop offset="56%" stop-color="#4ade80" stop-opacity="0.34"/>
+      <stop offset="80%" stop-color="#38bdf8" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.48"/>
+    </linearGradient>
+    <radialGradient id="centerGlow" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#fffce0" stop-opacity="0.72"/>
+      <stop offset="68%" stop-color="#ffe57f" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffe57f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8f042"/>
+      <stop offset="100%" stop-color="#3c9d24"/>
+    </linearGradient>
+    <clipPath id="starClip">
+      <path d="M96 14 C106 14 115 39 121 53 C136 55 166 57 173 67 C179 77 158 98 148 109 C152 124 160 153 151 163 C142 172 114 157 96 149 C78 157 50 172 41 163 C32 153 40 124 44 109 C34 98 13 77 19 67 C26 57 56 55 71 53 C77 39 86 14 96 14 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Leaf stem behind top star tip -->
+  <path d="M104 26 C115 10 135 8 140 18 C132 30 116 32 104 26 Z" fill="url(#leafGrad)" stroke="#2c6f18" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M108 24 Q122 19 131 18" fill="none" stroke="#d9ff8c" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Plump rounded 5-point starfruit silhouette -->
+  <path d="M96 14 C106 14 115 39 121 53 C136 55 166 57 173 67 C179 77 158 98 148 109 C152 124 160 153 151 163 C142 172 114 157 96 149 C78 157 50 172 41 163 C32 153 40 124 44 109 C34 98 13 77 19 67 C26 57 56 55 71 53 C77 39 86 14 96 14 Z"
+        fill="url(#starBody)" stroke="#9e3046" stroke-width="9" stroke-linejoin="round"/>
+
+  <!-- Smooth iridescent rainbow sweep inside clip -->
+  <g clip-path="url(#starClip)">
+    <rect x="8" y="8" width="176" height="176" fill="url(#rainbowSweep)"/>
+    <circle cx="96" cy="96" r="72" fill="url(#centerGlow)"/>
+    <ellipse cx="96" cy="166" rx="76" ry="26" fill="#9e2a50" opacity="0.2"/>
+  </g>
+
+  <!-- Clean cartoon outer outline -->
+  <path d="M96 14 C106 14 115 39 121 53 C136 55 166 57 173 67 C179 77 158 98 148 109 C152 124 160 153 151 163 C142 172 114 157 96 149 C78 157 50 172 41 163 C32 153 40 124 44 109 C34 98 13 77 19 67 C26 57 56 55 71 53 C77 39 86 14 96 14 Z"
+        fill="none" stroke="#9e3046" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Glossy candy specular highlights -->
+  <ellipse cx="89" cy="40" rx="8" ry="15" transform="rotate(-14 89 40)" fill="#ffffff" opacity="0.86"/>
+  <ellipse cx="44" cy="74" rx="14" ry="8" transform="rotate(-24 44 74)" fill="#ffffff" opacity="0.76"/>
+  <circle cx="62" cy="64" r="5" fill="#ffffff" opacity="0.8"/>
+
+  <!-- Kawaii rosy cheeks -->
+  <ellipse cx="60" cy="116" rx="13" ry="8" fill="#ff5480" opacity="0.8"/>
+  <ellipse cx="132" cy="116" rx="13" ry="8" fill="#ff5480" opacity="0.8"/>
+
+  <!-- Kawaii glossy eyes -->
+  <circle cx="74" cy="100" r="12" fill="#3f170b"/>
+  <circle cx="70" cy="95" r="4.5" fill="#ffffff"/>
+  <circle cx="78" cy="104" r="2.2" fill="#ffffff" opacity="0.85"/>
+
+  <circle cx="118" cy="100" r="12" fill="#3f170b"/>
+  <circle cx="114" cy="95" r="4.5" fill="#ffffff"/>
+  <circle cx="122" cy="104" r="2.2" fill="#ffffff" opacity="0.85"/>
+
+  <!-- Cheerful open mouth with pink tongue -->
+  <path d="M84 111 Q96 115 108 111 Q109 132 96 132 Q83 132 84 111 Z" fill="#5e161d" stroke="#3f170b" stroke-width="3.5" stroke-linejoin="round"/>
+  <ellipse cx="96" cy="126" rx="8" ry="5" fill="#ff7696"/>
+
+  <!-- Tiny magic star glints -->
+  <path d="M158 34 L161 42 L169 45 L161 48 L158 56 L155 48 L147 45 L155 42 Z" fill="#fffdf0" stroke="#e08924" stroke-width="1.8"/>
+  <path d="M30 132 L32 138 L38 140 L32 142 L30 148 L28 142 L22 140 L28 138 Z" fill="#fffdf0" stroke="#e08924" stroke-width="1.8"/>
+</svg>

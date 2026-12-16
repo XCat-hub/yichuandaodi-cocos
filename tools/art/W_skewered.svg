@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <radialGradient id="starBodyS" cx="46%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#fff9b8"/>
+      <stop offset="44%" stop-color="#ffd53d"/>
+      <stop offset="78%" stop-color="#ff993b"/>
+      <stop offset="100%" stop-color="#ff587a"/>
+    </radialGradient>
+    <linearGradient id="rainbowSweepS" x1="8%" y1="12%" x2="94%" y2="88%">
+      <stop offset="0%" stop-color="#ff5e92" stop-opacity="0.46"/>
+      <stop offset="28%" stop-color="#ffdd3c" stop-opacity="0.12"/>
+      <stop offset="56%" stop-color="#4ade80" stop-opacity="0.34"/>
+      <stop offset="80%" stop-color="#38bdf8" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.48"/>
+    </linearGradient>
+    <radialGradient id="centerGlowS" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#fffce0" stop-opacity="0.72"/>
+      <stop offset="68%" stop-color="#ffe57f" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffe57f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leafGradS" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8f042"/>
+      <stop offset="100%" stop-color="#3c9d24"/>
+    </linearGradient>
+    <linearGradient id="sweatGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e0f7ff"/>
+      <stop offset="55%" stop-color="#60c8ff"/>
+      <stop offset="100%" stop-color="#2580e8"/>
+    </linearGradient>
+    <clipPath id="starClipS">
+      <path d="M96 14 C106 14 115 39 121 53 C136 55 166 57 173 67 C179 77 158 98 148 109 C152 124 160 153 151 163 C142 172 114 157 96 149 C78 157 50 172 41 163 C32 153 40 124 44 109 C34 98 13 77 19 67 C26 57 56 55 71 53 C77 39 86 14 96 14 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Leaf stem -->
+  <path d="M104 26 C115 10 135 8 140 18 C132 30 116 32 104 26 Z" fill="url(#leafGradS)" stroke="#2c6f18" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Plump starfruit body -->
+  <path d="M96 14 C106 14 115 39 121 53 C136 55 166 57 173 67 C179 77 158 98 148 109 C152 124 160 153 151 163 C142 172 114 157 96 149 C78 157 50 172 41 163 C32 153 40 124 44 109 C34 98 13 77 19 67 C26 57 56 55 71 53 C77 39 86 14 96 14 Z"
+        fill="url(#starBodyS)" stroke="#9e3046" stroke-width="9" stroke-linejoin="round"/>
+
+  <g clip-path="url(#starClipS)">
+    <rect x="8" y="8" width="176" height="176" fill="url(#rainbowSweepS)"/>
+    <circle cx="96" cy="96" r="72" fill="url(#centerGlowS)"/>
+    <!-- Left & right skewer-pierce cracks -->
+    <g stroke="#5b1822" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M36 104 L51 102 L58 93 M51 102 L58 112 M44 108 L49 117"/>
+      <path d="M156 104 L141 102 L134 93 M141 102 L134 112 M148 108 L143 117"/>
+    </g>
+    <polygon points="36,98 48,104 37,112" fill="#5b1822"/>
+    <polygon points="156,98 144,104 155,112" fill="#5b1822"/>
+  </g>
+
+  <path d="M96 14 C106 14 115 39 121 53 C136 55 166 57 173 67 C179 77 158 98 148 109 C152 124 160 153 151 163 C142 172 114 157 96 149 C78 157 50 172 41 163 C32 153 40 124 44 109 C34 98 13 77 19 67 C26 57 56 55 71 53 C77 39 86 14 96 14 Z"
+        fill="none" stroke="#9e3046" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Glossy highlights -->
+  <ellipse cx="89" cy="40" rx="8" ry="15" transform="rotate(-14 89 40)" fill="#ffffff" opacity="0.86"/>
+  <ellipse cx="44" cy="74" rx="13" ry="7" transform="rotate(-24 44 74)" fill="#ffffff" opacity="0.72"/>
+
+  <!-- Wide shocked cartoon eyes -->
+  <circle cx="72" cy="96" r="16" fill="#ffffff" stroke="#3f170b" stroke-width="4"/>
+  <circle cx="73" cy="91" r="6" fill="#3f170b"/>
+  <circle cx="71" cy="89" r="2.3" fill="#ffffff"/>
+
+  <circle cx="120" cy="96" r="16" fill="#ffffff" stroke="#3f170b" stroke-width="4"/>
+  <circle cx="119" cy="91" r="6" fill="#3f170b"/>
+  <circle cx="117" cy="89" r="2.3" fill="#ffffff"/>
+
+  <!-- Sweat drop on right temple -->
+  <path d="M144 65 C144 65 154 79 154 86 C154 92 149.5 96 144 96 C138.5 96 134 92 134 86 C134 79 144 65 144 65 Z"
+        fill="url(#sweatGrad)" stroke="#1b5ea8" stroke-width="3"/>
+  <ellipse cx="141" cy="83" rx="2.5" ry="4.5" fill="#ffffff" opacity="0.85"/>
+
+  <!-- Rosy blush -->
+  <ellipse cx="58" cy="118" rx="12" ry="7" fill="#ff5480" opacity="0.8"/>
+  <ellipse cx="134" cy="118" rx="12" ry="7" fill="#ff5480" opacity="0.8"/>
+
+  <!-- Shocked wavy mouth -->
+  <path d="M78 127 C78 116 88 113 96 116 C104 113 114 116 114 127 C114 135 105 137 96 135 C87 137 78 135 78 127 Z"
+        fill="#5e161d" stroke="#3f170b" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="96" cy="131" rx="10" ry="5" fill="#ff7696"/>
+</svg>

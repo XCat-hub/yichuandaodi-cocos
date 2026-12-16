@@ -438,6 +438,31 @@ def synth_fail(sample_rate: int = 44100) -> list[float]:
     return master_audio(reverbed, target_peak=0.84, sample_rate=sample_rate)
 
 
+def synth_bonk(sample_rate: int = 44100) -> list[float]:
+    """Crisp hollow wooden 'tok-bonk!' stopper knock when the skewer hits a wooden block."""
+    tracks: list[tuple[float, list[float]]] = []
+    tracks.append((0.0, synth_marimba(55.0, 0.14, 0.48, sample_rate)))   # G3 woody knock
+    tracks.append((0.0, synth_soft_thud(0.09, 0.36, sample_rate)))       # hollow thud
+    tracks.append((0.045, synth_marimba(50.0, 0.11, 0.24, sample_rate))) # quick wooden rebound
+    mixed = mix_tracks(tracks, sample_rate)
+    return master_audio(mixed, target_peak=0.86, sample_rate=sample_rate)
+
+
+def synth_wild(sample_rate: int = 44100) -> list[float]:
+    """Sparkling rainbow chime arpeggio when a Wild Starfruit triggers a match."""
+    tracks: list[tuple[float, list[float]]] = []
+    for offset, midi, dur, amp in [
+        (0.000, 84, 0.30, 0.28),  # C6
+        (0.042, 88, 0.32, 0.26),  # E6
+        (0.084, 91, 0.36, 0.28),  # G6
+        (0.126, 96, 0.44, 0.30),  # C7
+    ]:
+        tracks.append((offset, synth_bell_sparkle(midi, dur, amp, sample_rate)))
+    mixed = mix_tracks(tracks, sample_rate)
+    reverbed = apply_room_reverb(mixed, sample_rate, wet=0.22, tail_sec=0.18)
+    return master_audio(reverbed, target_peak=0.86, sample_rate=sample_rate)
+
+
 def export_audio():
     for idx in range(7):
         write_wav(AUD_DIR / f"pick_{idx}.wav", synth_note(idx * 2, 0.13))
@@ -448,6 +473,8 @@ def export_audio():
         write_wav(AUD_DIR / f"pop_{combo}.wav", mix_tracks([(0.0, n1), (0.14, n2)]))
     write_wav(AUD_DIR / "undo.wav", synth_note(0, 0.13, 0.26))
     write_wav(AUD_DIR / "hint.wav", synth_note(7, 0.16, 0.28))
+    write_wav(AUD_DIR / "bonk.wav", synth_bonk())
+    write_wav(AUD_DIR / "wild.wav", synth_wild())
     write_wav(AUD_DIR / "win.wav", synth_win())
     write_wav(AUD_DIR / "fail.wav", synth_fail())
 

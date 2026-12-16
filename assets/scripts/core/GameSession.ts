@@ -21,8 +21,9 @@ export function outcome(state: Position): 'playing' | 'won' | 'lost' {
 }
 
 function validBoardResume<T extends Position & { history: Position[] }>(r: T | null | undefined, initialBoard: string): T | null {
-    if (!r || !Array.isArray(r.history) || r.history.length > 10) return null;
-    // Each move removes a row or column. At most 5 of each can be gone before the last move.
+    const maxHistory = Math.max(10, remainingCount(initialBoard) - 1);
+    if (!r || !Array.isArray(r.history) || r.history.length > maxHistory) return null;
+    // Each valid move removes at least one fruit, so history never exceeds initialFruits - 1.
     let prev: Position = { board: initialBoard, stack: '' };
     for (const [i, state] of [...r.history, r].entries()) {
         if (
@@ -72,6 +73,7 @@ export class GameSession {
     readonly level: number;
     readonly dailyDateKey: string | null;
     readonly initialBoard: string;
+    readonly totalFruits: number;
     private history: Position[];
     private current: Position;
 
@@ -83,6 +85,7 @@ export class GameSession {
         this.level = level;
         this.dailyDateKey = dailyOptions ? dailyOptions.dateKey : null;
         this.initialBoard = dailyOptions ? dailyOptions.board : getLevelBoard(level);
+        this.totalFruits = remainingCount(this.initialBoard);
         this.history = resume ? resume.history.slice() : [];
         this.current = {
             board: resume ? resume.board : this.initialBoard,

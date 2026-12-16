@@ -4,7 +4,7 @@ const EXPECTED_AUDIO = [
     'pick_0', 'pick_1', 'pick_2', 'pick_3', 'pick_4', 'pick_5', 'pick_6',
     'skewer_0', 'skewer_1', 'skewer_2', 'skewer_3', 'skewer_4', 'skewer_5', 'skewer_6',
     'pop_1', 'pop_2', 'pop_3', 'pop_4', 'pop_5',
-    'undo', 'hint', 'win', 'fail',
+    'undo', 'hint', 'bonk', 'wild', 'win', 'fail',
 ];
 
 export class AudioManager {
@@ -72,6 +72,14 @@ export class AudioManager {
 
     playHint(): void {
         this.play('hint', 0.8);
+    }
+
+    playBonk(): void {
+        this.play('bonk', 0.85);
+    }
+
+    playWild(): void {
+        this.play('wild', 0.82);
     }
 
     playWin(): void {

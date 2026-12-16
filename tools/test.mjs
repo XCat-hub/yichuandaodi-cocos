@@ -31,7 +31,8 @@ const { SaveManager } = await import('../assets/scripts/core/SaveManager.ts');
 const v1Key = 'yichuandaodi_save_v1';
 const v2Key = 'yichuandaodi_save_v2';
 const v3Key = 'yichuandaodi_save_v3';
-const key = 'yichuandaodi_save_v4';
+const v4Key = 'yichuandaodi_save_v4';
+const key = 'yichuandaodi_save_v5';
 const FINAL_IDX = LEVEL_COUNT - 1;
 
 function memory(values = {}) {
@@ -181,7 +182,7 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.equal(v3ReplayMig.data.unlockedLevel, 20);
     assert.equal(v3ReplayMig.data.currentLevel, 4);
 
-    // v3 -> v4: player who reached old Lv 20 without clearing it stays at unlockedLevel 19.
+    // v3 -> v5: player who reached old Lv 20 without clearing it stays at unlockedLevel 19.
     const v3Uncleared = {
         currentLevel: 19,
         unlockedLevel: 19,
@@ -192,6 +193,29 @@ assert.equal(load(storage).unlockedLevel, 4);
     const v3UnclearedMig = new SaveManager(memory({ [v3Key]: JSON.stringify(v3Uncleared) }));
     assert.equal(v3UnclearedMig.data.unlockedLevel, 19);
     assert.equal(v3UnclearedMig.data.currentLevel, 19);
+
+    // v4 -> v5: preserves unlocked progress, language, daily records, and Lv 1 bestMoves; drops stale resumes.
+    const v4Save = {
+        currentLevel: 25,
+        unlockedLevel: 32,
+        soundEnabled: false,
+        language: 'en',
+        bestMoves: { 0: 6, 12: 8, 24: 9 },
+        resume: { level: 25, board: 'S'.repeat(36), stack: '', history: [] },
+        dailyRecords: { '2026-12-15': { bestMoves: 7, stars: 3 } },
+    };
+    const v4Store = memory({ [v4Key]: JSON.stringify(v4Save) });
+    const v4Mig = new SaveManager(v4Store);
+    assert.ok(v4Mig.migrated);
+    assert.equal(v4Mig.data.currentLevel, 25);
+    assert.equal(v4Mig.data.unlockedLevel, 32);
+    assert.equal(v4Mig.data.soundEnabled, false);
+    assert.equal(v4Mig.data.language, 'en');
+    assert.deepEqual(v4Mig.data.bestMoves, { 0: 6 });
+    assert.equal(v4Mig.data.resume, null);
+    assert.deepEqual(v4Mig.data.dailyRecords, { '2026-12-15': { bestMoves: 7, stars: 3 } });
+    assert.ok(v4Store.getItem(v4Key)); // v4 key kept intact for rollback
+    assert.equal(new SaveManager(v4Store).migrated, false);
 
     // Finish final level (Lv 70) check
     const final = migrated.sessionForLevel(FINAL_IDX);
@@ -227,6 +251,103 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.ok(failed.undo());
     assert.deepEqual(load(storage).resume, failed.checkpoint());
     for (const index of [-1, LEVEL_COUNT, 100, 1.5, NaN]) assert.throws(() => getLevelBoard(index), RangeError);
+}
+
+// Special mechanics tests: Wild Starfruit ('W'), Shaped Trays ('_'), Wooden Obstacles ('#')
+{
+    // 1. Wild Starfruit matching rules (all 8 valid triples & invalid triples)
+    for (const [a, b, c] of [
+        ['S', 'S', 'S'], ['S', 'S', 'W'], ['S', 'W', 'S'], ['W', 'S', 'S'],
+        ['S', 'W', 'W'], ['W', 'S', 'W'], ['W', 'W', 'S'], ['W', 'W', 'W'],
+    ]) {
+        assert.equal(engine.canMatchThree(a, b, c), true, `Expected ${a}${b}${c} to match`);
+    }
+    for (const [a, b, c] of [
+        ['S', 'O', 'W'], ['W', 'S', 'O'], ['S', 'W', 'O'], ['S', 'O', 'O'], ['S', 'S', 'O'],
+    ]) {
+        assert.equal(engine.canMatchThree(a, b, c), false, `Expected ${a}${b}${c} not to match`);
+    }
+
+    // Stack behavior with Wild Starfruit
+    assert.equal(engine.nextStack('SS', 'W'), '');
+    assert.equal(engine.nextStack('SO', 'W'), 'SOW');
+    assert.equal(engine.nextStack('SOW', 'O'), 'S');
+    assert.equal(engine.nextStack('SOW', 'W'), 'S');
+    assert.equal(engine.nextStack('WSOO', 'O'), 'WS');
+    assert.equal(engine.nextStack('WS', 'S'), '');
+    // 7th-slot rescue via Wild Starfruit
+    const wildRescue = engine.simulateMove('W' + '.'.repeat(35), 'SOSOPP', 0);
+    assert.ok(wildRescue);
+    assert.equal(wildRescue.stack, 'SOSO');
+    assert.equal(wildRescue.combos, 1);
+
+    // Wild board validation
+    assert.equal(engine.validateBoard('SSSSSSSSSSSOOOOOOOOOPPPPPPPPPBBBBBBW'), true); // 11S + 9O + 9P + 6B + 1W = 36
+    assert.equal(engine.validateBoard('SSSSSSSSSSOOOOOOOOOOPPPPPPPPPBBBBBBW'), false); // 10S(need 2) + 10O(need 2) with only 1W
+    assert.equal(engine.validateBoard('SSSSSSSSSSSOOOOOOOOOPPPPPPPPPBBBBWWW'), true); // 11S(need 1) + 9O + 9P + 4B(need 2) + 3W
+
+    // 2. Shaped Trays ('_') — voids are skipped cleanly, never counted as remaining fruits
+    const shapedBoard = '_S_S_S' + '_'.repeat(30);
+    assert.equal(engine.validateBoard(shapedBoard), true);
+    assert.equal(engine.remainingCount(shapedBoard), 3);
+    assert.deepEqual(engine.getLineIndices(shapedBoard, 0), [1, 3, 5]);
+    assert.deepEqual(engine.getLineIndices(shapedBoard, 6), [5, 3, 1]);
+    const shapedRes = engine.simulateMove(shapedBoard, '', 0);
+    assert.ok(shapedRes);
+    assert.equal(shapedRes.stack, '');
+    assert.equal(shapedRes.combos, 1);
+    assert.equal(shapedRes.board, '_._._.' + '_'.repeat(30));
+    assert.equal(engine.remainingCount(shapedRes.board), 0);
+    assert.equal(engine.clearedCount(shapedRes.board, shapedRes.stack, 3), 3);
+
+    // 3. Wooden Obstacles ('#') — stops skewer mid-line, creates directional splitting & entry blocking
+    const obsBoard = 'SS#OOO' + '_'.repeat(30);
+    assert.equal(engine.remainingCount(obsBoard), 5);
+    assert.deepEqual(engine.getLineIndices(obsBoard, 0), [0, 1]);       // Row 1 -> hits '#' at idx 2
+    assert.deepEqual(engine.getLineIndices(obsBoard, 6), [5, 4, 3]);    // Row 1 <- hits '#' at idx 2
+    assert.equal(engine.getLineStopperIndex(obsBoard, 0), 2);
+    assert.equal(engine.getLineStopperIndex(obsBoard, 6), 2);
+    assert.equal(engine.isMoveBlockedAtEntry(obsBoard, 0), false);
+
+    // Clear right side via Row 1 <-
+    const obsRight = engine.simulateMove(obsBoard, '', 6);
+    assert.ok(obsRight);
+    assert.equal(obsRight.stack, '');
+    assert.equal(obsRight.board.slice(0, 6), 'SS#...');
+    assert.equal(engine.isMoveBlockedAtEntry(obsRight.board, 6), true);  // '#' blocks <- while SS remains behind it!
+    assert.equal(engine.isMoveBlockedAtEntry(obsRight.board, 0), false); // -> can still pick SS
+
+    // Edge obstacle blocks entry immediately
+    const edgeBlocked = '#SSS..' + '_'.repeat(30);
+    assert.deepEqual(engine.getLineIndices(edgeBlocked, 0), []);
+    assert.equal(engine.isMoveBlockedAtEntry(edgeBlocked, 0), true);
+    assert.deepEqual(engine.getLineIndices(edgeBlocked, 6), [3, 2, 1]);
+    assert.equal(engine.isMoveBlockedAtEntry(edgeBlocked, 6), false);
+    const clearedEdge = engine.simulateMove(edgeBlocked, '', 6);
+    assert.ok(clearedEdge);
+    assert.equal(engine.isMoveBlockedAtEntry(clearedEdge.board, 0), false); // no fruits remain behind '#'
+
+    // GameSession tracks totalFruits accurately on shaped + obstacle + wild boards
+    const miniBoard = '_SW#__' + '_S____' + '_'.repeat(24); // 3 fruits (2S + 1W), 1 obstacle, 32 voids
+    assert.equal(engine.validateBoard(miniBoard), true);
+    const miniSession = new GameSession(-1, null, { dateKey: '2026-01-01', board: miniBoard });
+    assert.equal(miniSession.totalFruits, 3);
+    assert.ok(miniSession.play(0));  // picks S, W -> stack 'SW'
+    assert.equal(miniSession.position.stack, 'SW');
+    assert.ok(miniSession.play(13)); // col 2 down picks S -> 'SWS' pops!
+    assert.equal(miniSession.status, 'won');
+
+    // SaveManager accepts low bestMoves (e.g. 4-5) on shaped trays and >11 on obstacle levels
+    const specialStore = memory({
+        [key]: JSON.stringify({
+            currentLevel: 35,
+            unlockedLevel: 35,
+            bestMoves: { 20: 5, 31: 13 },
+        }),
+    });
+    const specialData = load(specialStore);
+    assert.equal(specialData.bestMoves[20], 5);
+    assert.equal(specialData.bestMoves[31], 13);
 }
 
 // Verify 3-star evaluation & chapter helpers
@@ -415,6 +536,19 @@ const {
     const g1 = new GameSession(0);
     for (const m of lv1Mid) assert.ok(g1.play(m));
     assert.equal(g1.status, 'won');
+
+    // Verify SolutionCatalog & replay across Wild (Lv 11), Shaped (Lv 21), Blocker (Lv 31), and All-in-One Finale (Lv 70).
+    for (const lvIdx of [10, 20, 30, 69]) {
+        const b = getLevelBoard(lvIdx);
+        const sol = buildLevelSolutions(b);
+        assert.ok(sol.totalWays > 0, `Expected winning ways for level ${lvIdx + 1}`);
+        assert.equal(sol.minSteps, getLevelMinSteps(lvIdx), `Expected exact minSteps for level ${lvIdx + 1}`);
+        const route = sol.getPath(Math.floor(sol.totalWays / 2));
+        assert.ok(route && route.length >= sol.minSteps);
+        const gs = new GameSession(lvIdx);
+        for (const m of route) assert.ok(gs.play(m));
+        assert.equal(gs.status, 'won');
+    }
     assert.equal(formatMoveShort(0), '1行→');
     assert.equal(formatMoveShort(14), '3列↓');
     assert.equal(formatRouteShort([0, 14]), '1行→ · 3列↓');
@@ -501,4 +635,4 @@ const {
     });
 }
 
-console.log('Core gameplay, 70-level chapters, 3-star rating, daily challenge, resume, undo, rescue, i18n, platform, v3->v4 migration, and solution catalog checks passed.');
+console.log('Core gameplay, wild starfruit, shaped trays, wooden obstacles, 70-level chapters, 3-star rating, daily challenge, resume, undo, rescue, i18n, platform, v1-v4->v5 migration, and solution catalog checks passed.');

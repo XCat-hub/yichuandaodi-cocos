@@ -30,10 +30,16 @@ import {
     describeMove,
     FruitCode,
     getLineIndices,
+    getLineStopperIndex,
+    isFruitCell,
+    isMoveBlockedAtEntry,
+    isObstacleCell,
+    isVoidCell,
     MAX_STACK,
     remainingCount,
     TOTAL_CELLS,
     TOTAL_MOVES,
+    WILD_FRUIT,
 } from './core/GameEngine';
 import type { Pickup } from './core/GameEngine';
 import { getLevelTip } from './core/Campaign';
@@ -85,7 +91,10 @@ const FRUIT_JUICE_COLORS: Record<FruitCode, string> = {
     P: '#a3dc2c',
     B: '#3878ff',
     G: '#a84aff',
+    W: '#ffd63d',
 };
+
+const WILD_RAINBOW_COLORS = ['#ff5e92', '#ffd93d', '#4ade80', '#38bdf8', '#c084fc'];
 
 /** Convert original 420x786 top-left CSS coordinates to centered 840x1572 Cocos coordinates. */
 function cssToCocos(cx: number, cy: number): Vec3 {
@@ -99,6 +108,9 @@ interface CellRef {
     fruitSprite: Sprite;
     isAlt: boolean;
     lit: boolean;
+    stopperLit: boolean;
+    kind: 'fruit' | 'empty' | 'void' | 'obstacle';
+    isWild: boolean;
 }
 
 interface ArrowRef {
@@ -107,6 +119,7 @@ interface ArrowRef {
     icon: Sprite;
     opacity: UIOpacity;
     disabled: boolean;
+    blocked: boolean;
     hot: boolean;
     move: number;
 }
@@ -155,6 +168,8 @@ export class GameApp extends Component {
     private tipLabel!: Label;
 
     // Board & Rack refs
+    private trayCutoutG!: Graphics;
+    private lastCutoutBoard = '';
     private gridNode!: Node;
     private cells: CellRef[] = [];
     private arrows: ArrowRef[] = [];
@@ -455,6 +470,8 @@ export class GameApp extends Component {
         } else {
             drawPanel(boardNode, { w: 800, h: 800, r: 86, fill: '#ffcc84' });
         }
+        const cutoutNode = createUINode('TrayCutouts', boardNode, 672, 672);
+        this.trayCutoutG = cutoutNode.addComponent(Graphics);
         this.gridNode = createUINode('Grid', boardNode, 672, 672);
 
         // 36 cells (6x6, each 112x112)
@@ -470,7 +487,17 @@ export class GameApp extends Component {
             const bg = cellNode.addComponent(Graphics);
 
             const { node: fruitNode, sprite: fruitSprite } = createSprite('Fruit', cellNode, null, 98, 98);
-            const ref: CellRef = { node: cellNode, bg, fruitNode, fruitSprite, isAlt, lit: false };
+            const ref: CellRef = {
+                node: cellNode,
+                bg,
+                fruitNode,
+                fruitSprite,
+                isAlt,
+                lit: false,
+                stopperLit: false,
+                kind: 'empty',
+                isWild: false,
+            };
             this.drawCellBg(ref);
             this.cells.push(ref);
         }
@@ -511,11 +538,21 @@ export class GameApp extends Component {
                 icon,
                 opacity,
                 disabled: false,
+                blocked: false,
                 hot: false,
                 move: m,
             };
             arrowNode.on(Node.EventType.TOUCH_END, () => {
-                if (!arrowRef.disabled && !this.busy && !this.adShowing && !this.autoPlaying && !this.dialogOpen) {
+                if (this.busy || this.adShowing || this.autoPlaying || this.dialogOpen) return;
+                if (arrowRef.blocked) {
+                    const stopper = getLineStopperIndex(this.board, m);
+                    if (stopper >= 0) this.animateObstacleBonk(stopper);
+                    this.audio.playBonk();
+                    Platform.haptic('error');
+                    this.tipLabel.string = this.t.tipBlocked;
+                    return;
+                }
+                if (!arrowRef.disabled) {
                     this.playMove(m);
                 }
             });
@@ -523,9 +560,140 @@ export class GameApp extends Component {
         }
     }
 
+    /** Draw seamless carved wooden deck inlays for shaped-tray void ('_') cells. */
+    private renderTrayCutouts(): void {
+        const init = this.session.initialBoard;
+        if (init === this.lastCutoutBoard) return;
+        this.lastCutoutBoard = init;
+        const g = this.trayCutoutG;
+        g.clear();
+
+        let hasVoid = false;
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+            if (isVoidCell(init[i])) {
+                hasVoid = true;
+                break;
+            }
+        }
+        if (!hasVoid) return;
+
+        const isWood = (r: number, c: number): boolean => {
+            if (r < 0 || r > 5 || c < 0 || c > 5) return true;
+            return isVoidCell(init[r * 6 + c]);
+        };
+
+        // Pass 1: Soft shadow cast downward onto playable cream well below a cutout
+        g.fillColor = hex('#d2894a44');
+        for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+                if (!isVoidCell(init[r * 6 + c])) continue;
+                const x = -280 + c * 112;
+                const y = 280 - r * 112;
+                if (!isWood(r + 1, c)) {
+                    g.roundRect(x - 55, y - 66, 110, 16, 8);
+                    g.fill();
+                }
+            }
+        }
+
+        // Pass 2: Raised wooden deck body seamlessly joining the outer tray rim
+        for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+                if (!isVoidCell(init[r * 6 + c])) continue;
+                const x = -280 + c * 112;
+                const y = 280 - r * 112;
+                const padL = c === 0 ? 12 : isWood(r, c - 1) ? 2 : 0;
+                const padR = c === 5 ? 12 : isWood(r, c + 1) ? 2 : 0;
+                const padT = r === 0 ? 12 : isWood(r - 1, c) ? 2 : 0;
+                const padB = r === 5 ? 12 : isWood(r + 1, c) ? 2 : 0;
+                const x0 = x - 56 - padL;
+                const y0 = y - 56 - padB;
+                const w = 112 + padL + padR;
+                const h = 112 + padT + padB;
+
+                g.fillColor = hex('#ffc983');
+                g.rect(x0, y0, w, h);
+                g.fill();
+
+                // Subtle warm wood grain & carved corner detail
+                g.strokeColor = hex('#d9843e2c');
+                g.lineWidth = 3;
+                g.moveTo(x - 36, y + 18);
+                g.quadraticCurveTo(x, y + 26, x + 36, y + 16);
+                g.stroke();
+                g.strokeColor = hex('#fff4bd66');
+                g.moveTo(x - 30, y - 16);
+                g.quadraticCurveTo(x + 4, y - 10, x + 32, y - 18);
+                g.stroke();
+
+                // 3D beveled lip on exposed bottom edge facing playable cells
+                if (!isWood(r + 1, c)) {
+                    g.fillColor = hex('#e79552');
+                    g.rect(x - 56, y - 56, 112, 10);
+                    g.fill();
+                }
+                // Warm top highlight on exposed top edge
+                if (!isWood(r - 1, c)) {
+                    g.fillColor = hex('#ffefb3');
+                    g.rect(x - 56, y + 50, 112, 6);
+                    g.fill();
+                }
+            }
+        }
+
+        // Pass 3: Crisp wood border stroke ONLY along edges bordering playable cells
+        g.strokeColor = hex('#cf7e41');
+        g.lineWidth = 4;
+        for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+                if (!isVoidCell(init[r * 6 + c])) continue;
+                const x = -280 + c * 112;
+                const y = 280 - r * 112;
+                if (!isWood(r - 1, c)) {
+                    g.moveTo(x - 56, y + 56);
+                    g.lineTo(x + 56, y + 56);
+                }
+                if (!isWood(r + 1, c)) {
+                    g.moveTo(x - 56, y - 56);
+                    g.lineTo(x + 56, y - 56);
+                }
+                if (!isWood(r, c - 1)) {
+                    g.moveTo(x - 56, y - 56);
+                    g.lineTo(x - 56, y + 56);
+                }
+                if (!isWood(r, c + 1)) {
+                    g.moveTo(x + 56, y - 56);
+                    g.lineTo(x + 56, y + 56);
+                }
+            }
+        }
+        g.stroke();
+    }
+
     private drawCellBg(cell: CellRef): void {
         const g = cell.bg;
         g.clear();
+        if (cell.kind === 'void') return;
+
+        if (cell.kind === 'obstacle') {
+            if (cell.stopperLit) {
+                g.fillColor = hex('#ff6836');
+                g.roundRect(-55, -55, 110, 110, 24);
+                g.fill();
+                g.fillColor = hex('#ffd384');
+                g.roundRect(-49, -49, 98, 98, 20);
+                g.fill();
+            } else if (cell.isAlt) {
+                g.fillColor = hex('#ffdda87d');
+                g.roundRect(-55, -55, 110, 110, 24);
+                g.fill();
+            }
+            g.fillColor = hex('#5e290e30');
+            g.ellipse(0, -40, 38, 10);
+            g.fill();
+            return;
+        }
+
         if (cell.lit) {
             g.fillColor = hex('#ffb838');
             g.roundRect(-56, -55, 112, 110, 24);
@@ -538,6 +706,15 @@ export class GameApp extends Component {
             g.roundRect(-55, -55, 110, 110, 24);
             g.fill();
         }
+        if (cell.kind === 'fruit' && cell.isWild) {
+            g.fillColor = hex('#ffe06666');
+            g.circle(0, 0, 48);
+            g.fill();
+            g.strokeColor = hex('#ff82a999');
+            g.lineWidth = 3;
+            g.circle(0, 0, 48);
+            g.stroke();
+        }
         if (cell.fruitNode.active) {
             g.fillColor = hex('#a14c1926');
             g.ellipse(0, -39, 32, 9);
@@ -546,6 +723,20 @@ export class GameApp extends Component {
             g.circle(0, 0, 6);
         }
         g.fill();
+    }
+
+    private drawArrowBlockedBadge(arr: ArrowRef): void {
+        const g = arr.bg;
+        g.clear();
+        if (!arr.blocked || arr.hot) return;
+        g.fillColor = hex('#e8c18b88');
+        g.circle(0, 0, 26);
+        g.fill();
+        g.strokeColor = hex('#a64829');
+        g.lineWidth = 4;
+        g.moveTo(-14, -14);
+        g.lineTo(14, 14);
+        g.stroke();
     }
 
     private buildRack(): void {
@@ -1003,18 +1194,41 @@ export class GameApp extends Component {
     private renderAll(): void {
         this.drawLevelPill(this.session.isDaily ? 'daily' : 'campaign');
         this.levelLabel.string = this.session.isDaily ? this.t.dailyPill : this.t.levelPill(this.level + 1);
+        this.renderTrayCutouts();
 
         for (let i = 0; i < TOTAL_CELLS; i++) {
             const ch = this.board[i];
             const cell = this.cells[i];
-            const occupied = ch !== '.';
-            if (cell.fruitNode.active !== occupied) {
-                cell.fruitNode.active = occupied;
-                this.drawCellBg(cell);
-            }
-            if (occupied) {
+            const kind: CellRef['kind'] = isVoidCell(ch)
+                ? 'void'
+                : isObstacleCell(ch)
+                  ? 'obstacle'
+                  : isFruitCell(ch)
+                    ? 'fruit'
+                    : 'empty';
+            const isWild = ch === WILD_FRUIT;
+            const showSprite = kind === 'fruit' || kind === 'obstacle';
+            const changed =
+                cell.kind !== kind ||
+                cell.isWild !== isWild ||
+                cell.fruitNode.active !== showSprite ||
+                cell.stopperLit;
+
+            cell.kind = kind;
+            cell.isWild = isWild;
+            cell.stopperLit = false;
+            cell.fruitNode.active = showSprite;
+            if (kind === 'obstacle') {
+                cell.fruitSprite.spriteFrame = this.assets.get('obstacle');
+                cell.fruitNode.setScale(1, 1, 1);
+                cell.fruitNode.angle = 0;
+            } else if (kind === 'fruit') {
                 cell.fruitSprite.spriteFrame = this.assets.get(ch);
                 cell.fruitNode.setScale(1, 1, 1);
+                cell.fruitNode.angle = 0;
+            }
+            if (changed) {
+                this.drawCellBg(cell);
             }
         }
 
@@ -1023,7 +1237,12 @@ export class GameApp extends Component {
         for (let m = 0; m < TOTAL_MOVES; m++) {
             const arr = this.arrows[m];
             arr.disabled = getLineIndices(this.board, m).length === 0;
-            arr.opacity.opacity = arr.disabled ? 60 : 255;
+            arr.blocked = isMoveBlockedAtEntry(this.board, m);
+            arr.opacity.opacity = arr.disabled ? (arr.blocked ? 155 : 60) : 255;
+            if (!arr.hot) {
+                arr.icon.color = hex(arr.blocked ? '#9c4b2e' : '#b55d2c');
+                this.drawArrowBlockedBadge(arr);
+            }
         }
 
         const locked = this.busy || this.adShowing || this.autoPlaying;
@@ -1083,9 +1302,10 @@ export class GameApp extends Component {
         this.countLabel.color = hex(warn ? '#ffffff' : '#317148');
 
         // Progress bar
-        const cleared = clearedCount(board, stack);
-        this.scoreLabel.string = `${cleared} / ${TOTAL_CELLS}`;
-        const fillW = Math.round((cleared / TOTAL_CELLS) * this.barMaxW);
+        const total = this.session ? this.session.totalFruits : TOTAL_CELLS;
+        const cleared = clearedCount(board, stack, total);
+        this.scoreLabel.string = `${cleared} / ${total}`;
+        const fillW = total > 0 ? Math.round((cleared / total) * this.barMaxW) : 0;
         const g = this.barFill.getComponent(Graphics) || this.barFill.addComponent(Graphics);
         g.clear();
         if (fillW > 4) {
@@ -1107,22 +1327,28 @@ export class GameApp extends Component {
     private highlightMove(move: number): void {
         const indices = move >= 0 ? getLineIndices(this.board, move) : [];
         const litSet = new Set(indices);
+        const stopperIdx = move >= 0 && indices.length > 0 ? getLineStopperIndex(this.board, move) : -1;
 
         for (let i = 0; i < TOTAL_CELLS; i++) {
             const cell = this.cells[i];
             const shouldLit = litSet.has(i);
-            if (cell.lit !== shouldLit) {
+            const shouldStopLit = i === stopperIdx;
+            if (cell.lit !== shouldLit || cell.stopperLit !== shouldStopLit) {
+                const prevLit = cell.lit;
                 cell.lit = shouldLit;
+                cell.stopperLit = shouldStopLit;
                 this.drawCellBg(cell);
-                Tween.stopAllByTarget(cell.fruitNode);
-                if (shouldLit) {
-                    tween(cell.fruitNode)
-                        .to(0.12, { position: new Vec3(0, 6, 0), scale: new Vec3(1.04, 1.04, 1) })
-                        .start();
-                } else {
-                    tween(cell.fruitNode)
-                        .to(0.12, { position: new Vec3(0, 0, 0), scale: new Vec3(1, 1, 1) })
-                        .start();
+                if (prevLit !== shouldLit) {
+                    Tween.stopAllByTarget(cell.fruitNode);
+                    if (shouldLit) {
+                        tween(cell.fruitNode)
+                            .to(0.12, { position: new Vec3(0, 6, 0), scale: new Vec3(1.04, 1.04, 1) })
+                            .start();
+                    } else {
+                        tween(cell.fruitNode)
+                            .to(0.12, { position: new Vec3(0, 0, 0), scale: new Vec3(1, 1, 1) })
+                            .start();
+                    }
                 }
             }
         }
@@ -1146,7 +1372,8 @@ export class GameApp extends Component {
                         )
                         .start();
                 } else {
-                    arr.icon.color = hex('#b55d2c');
+                    arr.icon.color = hex(arr.blocked ? '#9c4b2e' : '#b55d2c');
+                    this.drawArrowBlockedBadge(arr);
                 }
             }
         }
@@ -1156,6 +1383,7 @@ export class GameApp extends Component {
         if (this.busy || this.adShowing || this.dialogOpen || (this.autoPlaying && !fromAutoPlay)) return;
         if (this.session.status !== 'playing' || !getLineIndices(this.board, move).length) return;
 
+        const stopperIdx = getLineStopperIndex(this.board, move);
         this.busy = true;
         this.guide = -1;
         this.renderAll();
@@ -1180,19 +1408,31 @@ export class GameApp extends Component {
             // Unlight cleared cell immediately
             const cell = this.cells[idx];
             cell.lit = false;
+            cell.kind = 'empty';
+            cell.isWild = false;
             this.drawCellBg(cell);
 
             if (stack.length < occupied.length) {
+                const hasWildPop = occupied.slice(-3).includes(WILD_FRUIT);
                 await this.waitSec(0.065);
                 if (!this.isValid) return;
                 combo++;
                 this.audio.playPop(combo);
+                if (hasWildPop) this.audio.playWild();
                 Platform.haptic(combo > 1 ? 'heavy' : 'medium');
-                this.animatePop(combo, occupied.length);
+                this.animatePop(combo, occupied.length, hasWildPop);
                 await this.waitSec(0.19);
                 if (!this.isValid) return;
                 this.renderRack(board, stack);
             }
+        }
+
+        if (stopperIdx >= 0 && this.session.status === 'playing') {
+            this.animateObstacleBonk(stopperIdx);
+            this.audio.playBonk();
+            Platform.haptic('light');
+            await this.waitSec(0.12);
+            if (!this.isValid) return;
         }
 
         if (this.session.status === 'lost') {
@@ -1278,7 +1518,7 @@ export class GameApp extends Component {
                       };
                 this.showWinDialog({
                     title: last ? this.t.winTitleLast : this.t.winTitle,
-                    message: this.t.winMessage(this.level + 1, this.session.steps, best, TOTAL_CELLS),
+                    message: this.t.winMessage(this.level + 1, this.session.steps, best, this.session.totalFruits),
                     stars,
                     minSteps,
                     buttons: [
@@ -1310,6 +1550,8 @@ export class GameApp extends Component {
         const p1 = new Vec3((p0.x + p2.x) * 0.5, (p0.y + p2.y) * 0.5 + 88, 0);
 
         cell.fruitNode.active = false;
+        cell.kind = 'empty';
+        cell.isWild = false;
         this.drawCellBg(cell);
         const { node: flyNode } = createSprite('FlyFruit', this.fxLayer, this.assets.get(fruit), 104, 104, p0.x, p0.y);
 
@@ -1356,12 +1598,13 @@ export class GameApp extends Component {
         const dotSf = this.assets.get('dot');
         if (!dotSf) return;
         const center = this.worldToFx(slot.node);
-        const color = FRUIT_JUICE_COLORS[fruit] ?? '#ff9c1a';
+        const isWild = fruit === WILD_FRUIT;
         const baseAngle = (slotIdx % 2 === 0 ? 0.35 : 0.7);
         for (let j = 0; j < 5; j++) {
             const angle = baseAngle + (j * Math.PI * 2) / 5;
             const dist = 46 + (j % 2) * 14;
             const size = j % 2 === 0 ? 15 : 11;
+            const color = isWild ? WILD_RAINBOW_COLORS[j % WILD_RAINBOW_COLORS.length] : (FRUIT_JUICE_COLORS[fruit] ?? '#ff9c1a');
             const { node: drop } = createSprite('JuiceDrop', this.fxLayer, dotSf, size, size, center.x, center.y, color);
             const op = drop.addComponent(UIOpacity);
             drop.setScale(0.7, 0.7, 1);
@@ -1380,12 +1623,46 @@ export class GameApp extends Component {
         }
     }
 
-    private animatePop(combo: number, occupied: number): void {
+    private animateObstacleBonk(cellIdx: number): void {
+        const cell = this.cells[cellIdx];
+        if (!cell || cell.kind !== 'obstacle') return;
+        Tween.stopAllByTarget(cell.fruitNode);
+        cell.fruitNode.setScale(1.14, 0.88, 1);
+        cell.fruitNode.angle = -7;
+        tween(cell.fruitNode)
+            .to(0.055, { scale: new Vec3(0.94, 1.08, 1), angle: 6 }, { easing: 'quadOut' })
+            .to(0.055, { scale: new Vec3(1.03, 0.98, 1), angle: -3 }, { easing: 'quadInOut' })
+            .to(0.05, { scale: new Vec3(1, 1, 1), angle: 0 }, { easing: 'quadOut' })
+            .start();
+
+        const dotSf = this.assets.get('dot');
+        if (!dotSf) return;
+        const center = this.worldToFx(cell.node);
+        for (let j = 0; j < 4; j++) {
+            const angle = Math.PI * 0.25 + (j * Math.PI) / 2;
+            const { node: chip } = createSprite('WoodChip', this.fxLayer, dotSf, 14, 14, center.x, center.y, '#e39a52');
+            const op = chip.addComponent(UIOpacity);
+            tween(chip)
+                .to(
+                    0.24,
+                    {
+                        position: new Vec3(center.x + Math.cos(angle) * 52, center.y + Math.sin(angle) * 52, 0),
+                        scale: new Vec3(0.3, 0.3, 1),
+                    },
+                    { easing: 'quadOut' },
+                )
+                .call(() => chip.destroy())
+                .start();
+            tween(op).to(0.24, { opacity: 0 }).start();
+        }
+    }
+
+    private animatePop(combo: number, occupied: number, hasWild = false): void {
         const popPos = cssToCocos(210, 519);
         const { node: popNode } = createLabel('PopText', this.fxLayer, {
-            text: combo > 1 ? this.t.popCombo(combo) : this.t.popThree,
+            text: combo > 1 ? this.t.popCombo(combo) : hasWild ? this.t.popWild : this.t.popThree,
             size: 54,
-            color: '#f34e1d',
+            color: hasWild ? '#d946ef' : '#f34e1d',
             w: 500,
             h: 80,
             x: popPos.x,
@@ -1403,7 +1680,7 @@ export class GameApp extends Component {
             .start();
         tween(popOp).delay(0.28).to(0.44, { opacity: 0 }).start();
 
-        const dotColors = ['#ffa020', '#ff6b58', '#a6d832'];
+        const dotColors = hasWild ? WILD_RAINBOW_COLORS : ['#ffa020', '#ff6b58', '#a6d832'];
         const spark = this.assets.get('spark');
         const dotSf = this.assets.get('dot');
         for (let n = occupied - 3; n < occupied; n++) {
@@ -1489,7 +1766,15 @@ export class GameApp extends Component {
 
         this.highlightMove(this.guide);
         if (m >= 0) {
-            this.playMove(m);
+            if (isMoveBlockedAtEntry(this.board, m)) {
+                const stopper = getLineStopperIndex(this.board, m);
+                if (stopper >= 0) this.animateObstacleBonk(stopper);
+                this.audio.playBonk();
+                Platform.haptic('error');
+                this.tipLabel.string = this.t.tipBlocked;
+            } else {
+                this.playMove(m);
+            }
         } else {
             this.tipLabel.string = this.t.tipSwipeHint;
         }
@@ -1805,13 +2090,13 @@ export class GameApp extends Component {
         const showPrivacyPolicy = Platform.capabilities.privacyPolicyMode !== 'none';
         const showPrivacyOptions = Platform.isPrivacyOptionsRequired();
         const cardW = 716;
-        const cardH = 920;
+        const cardH = 980;
         this.prepareDialog(cardW, cardH, 60);
         this.helpDialogOpen = true;
 
         const artY = cardH * 0.5 - 84;
         const gap = 122;
-        ['S', 'S', 'S'].forEach((ch, idx) => {
+        ['S', 'W', 'S'].forEach((ch, idx) => {
             const x = (idx - 1) * gap;
             const side = Math.sign(x);
             const art = createSprite(`Art_${idx}`, this.dialogCard, this.assets.get(ch), 108, 108, x, artY - Math.abs(side) * 10);

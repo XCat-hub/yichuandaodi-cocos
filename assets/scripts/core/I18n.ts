@@ -45,8 +45,13 @@ export interface I18nStrings {
     tipAdUnavailable: string;
     tipAdDismissed: string;
     tipCombo: (combo: number, fruits: number) => string;
+    tipBlocked: string;
     popCombo: (combo: number) => string;
     popThree: string;
+    popWild: string;
+    tagWild: string;
+    tagShaped: string;
+    tagObstacle: string;
     backExitToast: string;
 
     // Dialogs
@@ -153,8 +158,13 @@ const EN: I18nStrings = {
     tipAdUnavailable: 'Video ad not ready yet, please try again shortly',
     tipAdDismissed: 'Watch the full video to claim your reward',
     tipCombo: (combo, fruits) => `${combo}x Combo! Cleared ${fruits} fruits`,
+    tipBlocked: 'Blocked by a wooden stopper — try another direction!',
     popCombo: (combo) => `${combo}x COMBO!`,
     popThree: 'POP +3',
+    popWild: '★ WILD +3!',
+    tagWild: 'Wild',
+    tagShaped: 'Shaped',
+    tagObstacle: 'Blocks',
     backExitToast: 'Press Back again to exit',
 
     winTitleLast: 'All Levels Cleared!',
@@ -182,16 +192,17 @@ const EN: I18nStrings = {
 
     helpTitle: 'How to Play',
     helpBody:
-        '1. Tap an arrow or swipe to skewer a whole row or column, skipping gaps.\n\n' +
-        '2. 3 matching fruits in a row pop right away; leftovers stay on the skewer.\n\n' +
-        '3. If 7 fruits fill the skewer without popping, you lose. Clear in minimum skewers for 3★!',
+        '1. Tap an arrow or swipe to skewer a row or column, skipping gaps & tray cutouts.\n\n' +
+        '2. 3 matching fruits in a row pop! Rainbow Starfruit is wild and matches any fruit.\n\n' +
+        '3. Wooden blocks stop your skewer mid-line — approach from the other side or crosswise!\n\n' +
+        '4. If 7 fruits fill the skewer without popping, you lose. Clear in min skewers for 3★!',
     helpGotIt: 'Got It',
     settingsLanguage: 'Language',
     privacyPolicy: 'Privacy Policy',
     privacyOptions: 'Privacy Settings',
 
     pickerTitle: 'Select Level',
-    pickerHintUpgraded: (total) => `${total} new levels across 7 chapters! Continue or replay from Lv. 1.`,
+    pickerHintUpgraded: (total) => `${total} levels: Wild Starfruit, Shaped Trays & Wood Blockers!`,
     pickerHintNormal: 'Progress is auto-saved when switching levels',
     pickerStarRule: '3★ = min skewers  ·  2★ = +1 skewer  ·  1★ = cleared',
     pickerContinue: (level) => `Continue Level ${level}`,
@@ -265,8 +276,13 @@ const ZH: I18nStrings = {
     tipAdUnavailable: '广告暂未就绪，请稍后再试',
     tipAdDismissed: '完整观看视频即可获得奖励',
     tipCombo: (combo, fruits) => `一串 ${combo} 连消！这次消除了 ${fruits} 颗水果`,
+    tipBlocked: '木块挡住了竹签，换个方向或从另一头穿吧！',
     popCombo: (combo) => `${combo} 连消！`,
     popThree: '消除 +3',
+    popWild: '★ 百搭 +3！',
+    tagWild: '万能果',
+    tagShaped: '异形盘',
+    tagObstacle: '挡签木',
     backExitToast: '再按一次返回键退出游戏',
 
     winTitleLast: '全关卡通关啦！',
@@ -294,16 +310,17 @@ const ZH: I18nStrings = {
 
     helpTitle: '怎么玩？',
     helpBody:
-        '① 点击箭头或滑动，一次串起整行或整列，跳过空位。\n\n' +
-        '② 水果依次上签。连续三个相同的立即消除，剩下的留到下一签。\n\n' +
-        '③ 竹签装满 7 颗还没消掉就会失败。用最少签数清盘可获三星！',
+        '① 点击箭头或滑动穿起整行或整列，自动跳过空位与异形果盘缺口。\n\n' +
+        '② 连续三颗相同立即消除；彩虹星果是万能水果，可百搭任意水果三消！\n\n' +
+        '③ 木块障碍会挡住竹签去路，只能串起它前面的水果，试试从另一头绕行。\n\n' +
+        '④ 竹签装满 7 颗未消除则失败，用最少签数清盘即可赢得三星！',
     helpGotIt: '知道了',
     settingsLanguage: '语言',
     privacyPolicy: '隐私政策',
     privacyOptions: '隐私设置',
 
     pickerTitle: '选择关卡',
-    pickerHintUpgraded: (total) => `新版共 ${total} 关（7 大章节），进度已自动衔接！`,
+    pickerHintUpgraded: (total) => `新版 ${total} 关上线：新增万能星果、异形果盘与挡签木块！`,
     pickerHintNormal: '切换关卡会自动保留进度',
     pickerStarRule: '三星：最少签数  ·  两星：多一签  ·  一星：通关',
     pickerContinue: (level) => `继续第 ${level} 关`,
