@@ -312,3 +312,107 @@ export function drawActionButton(node: Node, width: number, primary: boolean): v
         topHighlight: primary ? '#ff9a71' : '#fffdf1',
     });
 }
+
+/**
+ * Draw a plump, rounded 5-pointed star onto a Graphics component (matching the soft fruit-stall art style).
+ */
+export function drawStar(
+    g: Graphics,
+    cx: number,
+    cy: number,
+    outerR: number,
+    filled: boolean,
+    strokeWidth = Math.max(2, outerR * 0.12),
+): void {
+    // Midpoint-quadratic Bezier rounding over a 10-vertex control star gives smooth rounded tips
+    // (~0.97*r) and soft curved valleys (~0.57*r) with zero sharp corners.
+    const traceRoundedStar = (ox: number, oy: number, r: number) => {
+        const ctrlOut = r * 1.18;
+        const ctrlIn = r * 0.44;
+        const px: number[] = [];
+        const py: number[] = [];
+        for (let i = 0; i < 10; i++) {
+            const angle = Math.PI / 2 + (i * Math.PI) / 5;
+            const rad = i % 2 === 0 ? ctrlOut : ctrlIn;
+            px.push(ox + Math.cos(angle) * rad);
+            py.push(oy + Math.sin(angle) * rad);
+        }
+        g.moveTo((px[9] + px[0]) * 0.5, (py[9] + py[0]) * 0.5);
+        for (let i = 0; i < 10; i++) {
+            const next = (i + 1) % 10;
+            g.quadraticCurveTo(px[i], py[i], (px[i] + px[next]) * 0.5, (py[i] + py[next]) * 0.5);
+        }
+        g.close();
+    };
+
+    g.lineJoin = Graphics.LineJoin.ROUND;
+    g.lineCap = Graphics.LineCap.ROUND;
+
+    if (filled) {
+        // Warm 3D bottom lip shadow
+        g.fillColor = hex('#d17114');
+        traceRoundedStar(cx, cy - Math.max(1.8, outerR * 0.11), outerR);
+        g.fill();
+
+        // Rich golden-amber outer body
+        g.fillColor = hex('#ffa91f');
+        traceRoundedStar(cx, cy, outerR);
+        g.fill();
+
+        // Bright sunny inner cushion for soft plump shading
+        g.fillColor = hex('#ffd43b');
+        traceRoundedStar(cx, cy + outerR * 0.05, outerR * 0.85);
+        g.fill();
+
+        // Glossy candy specular highlight on upper-left
+        g.fillColor = hex('#fff6c2');
+        g.ellipse(cx - outerR * 0.14, cy + outerR * 0.24, outerR * 0.18, outerR * 0.11);
+        g.fill();
+        if (outerR >= 24) {
+            g.circle(cx - outerR * 0.32, cy + outerR * 0.08, outerR * 0.065);
+            g.fill();
+        }
+
+        g.strokeColor = hex('#c46212');
+    } else {
+        // Soft recessed star well
+        g.fillColor = hex('#d8c6a6');
+        traceRoundedStar(cx, cy, outerR);
+        g.fill();
+
+        g.fillColor = hex('#ece1cb');
+        traceRoundedStar(cx, cy - outerR * 0.04, outerR * 0.92);
+        g.fill();
+
+        g.strokeColor = hex('#c5b08f');
+    }
+
+    g.lineWidth = strokeWidth;
+    traceRoundedStar(cx, cy, outerR);
+    g.stroke();
+}
+
+/**
+ * Create a row of 3 star nodes (returns individual star nodes for optional staggered animation).
+ */
+export function createStarRow(
+    parent: Node,
+    earned: number,
+    outerR: number,
+    spacing: number,
+    x = 0,
+    y = 0,
+    archY = 0,
+): Node[] {
+    const nodes: Node[] = [];
+    for (let i = 0; i < 3; i++) {
+        const offset = i - 1;
+        const sx = x + offset * spacing;
+        const sy = y + (i === 1 ? archY : 0);
+        const starNode = createUINode(`Star_${i}`, parent, outerR * 2.4, outerR * 2.4, sx, sy);
+        const g = starNode.addComponent(Graphics);
+        drawStar(g, 0, 0, outerR, i < earned);
+        nodes.push(starNode);
+    }
+    return nodes;
+}

@@ -1,8 +1,21 @@
-import { GameSession, validResume } from './GameSession';
+import { computeDailyStreak, getDailyStars, isValidDateKey } from './DailyChallenge';
+import { GameSession, validDailyResume, validResume } from './GameSession';
+import type { DailyResumeState, ResumeState } from './GameSession';
 import { isValidLang } from './I18n';
 import type { Lang } from './I18n';
 import { LEVEL_COUNT } from './LevelManager';
-import type { ResumeState } from './GameSession';
+import type { StarRating } from './LevelManager';
+
+export interface DailyRecord {
+    bestMoves: number;
+    stars: StarRating;
+}
+
+export interface DailyStats {
+    completedCount: number;
+    streak: number;
+    todayRecord: DailyRecord | null;
+}
 
 export interface SaveData {
     currentLevel: number;
@@ -12,6 +25,8 @@ export interface SaveData {
     resume: ResumeState | null;
     paused?: Record<number, ResumeState>;
     language?: Lang;
+    dailyRecords?: Record<string, DailyRecord>;
+    dailyResume?: DailyResumeState | null;
 }
 
 interface StoragePort {
@@ -19,35 +34,63 @@ interface StoragePort {
     setItem(key: string, value: string): void;
 }
 
-const KEY = 'yichuandaodi_save_v3';
-const PREVIOUS = 'yichuandaodi_save_v2';
-const LEGACY = 'yichuandaodi_save_v1';
+const KEY = 'yichuandaodi_save_v4';
+const V3_KEY = 'yichuandaodi_save_v3';
+const V2_KEY = 'yichuandaodi_save_v2';
+const V1_KEY = 'yichuandaodi_save_v1';
+const V3_FINAL_LEVEL_INDEX = 19;
 
 function validLevel(value: number): boolean {
     return Number.isSafeInteger(value) && value >= 0 && value < 0x7fffffff;
 }
 
-function decode(data: Partial<SaveData>, migrating: boolean): SaveData {
-    const current = validLevel(data.currentLevel!) ? data.currentLevel! : 0;
-    const unlockedLevel = Math.min(LEVEL_COUNT - 1, Math.max(current,
-        validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0));
+function validMoveCount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 6 && value <= 11;
+}
+
+function validStarRating(value: unknown): value is StarRating {
+    return value === 1 || value === 2 || value === 3;
+}
+
+function decode(data: Partial<SaveData>, sourceVersion: 'v4' | 'v3' | 'v2' | 'v1'): SaveData {
+    const migrating = sourceVersion !== 'v4';
+    const rawCurrent = validLevel(data.currentLevel!) ? data.currentLevel! : 0;
+    const rawUnlocked = validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0;
+
+    // Players who cleared old v3's final Level 20 (index 19) unlock Level 21 (index 20) directly.
+    const clearedV3Final =
+        sourceVersion === 'v3' &&
+        data.bestMoves !== null &&
+        typeof data.bestMoves === 'object' &&
+        !Array.isArray(data.bestMoves) &&
+        validMoveCount((data.bestMoves as Record<number, unknown>)[V3_FINAL_LEVEL_INDEX]);
+
+    const unlockedBase = Math.max(rawCurrent, rawUnlocked, clearedV3Final ? V3_FINAL_LEVEL_INDEX + 1 : 0);
+    const unlockedLevel = Math.min(LEVEL_COUNT - 1, unlockedBase);
+
     const bestMoves: Record<number, number> = {};
     if (data.bestMoves && typeof data.bestMoves === 'object' && !Array.isArray(data.bestMoves)) {
         for (const key of Object.keys(data.bestMoves)) {
             const index = Number(key);
             const n = data.bestMoves[index];
-            // Only the first board is unchanged from the previous campaign.
+            // Only the first board is unchanged across campaign editions.
             if (migrating && index !== 0) continue;
-            if (String(index) === key && validLevel(index) && index <= unlockedLevel &&
-                Number.isInteger(n) && n >= 6 && n <= 11) bestMoves[index] = n;
+            if (String(index) === key && validLevel(index) && index <= unlockedLevel && validMoveCount(n)) {
+                bestMoves[index] = n;
+            }
         }
     }
-    const currentLevel = Math.min(current, unlockedLevel);
+
+    const promotedCurrent = clearedV3Final && rawCurrent === V3_FINAL_LEVEL_INDEX ? V3_FINAL_LEVEL_INDEX + 1 : rawCurrent;
+    const currentLevel = Math.min(promotedCurrent, unlockedLevel);
     const save: SaveData = {
-        currentLevel, unlockedLevel, bestMoves,
+        currentLevel,
+        unlockedLevel,
+        bestMoves,
         soundEnabled: typeof data.soundEnabled === 'boolean' ? data.soundEnabled : true,
         resume: validResume(data.resume, currentLevel),
     };
+
     if (data.paused && typeof data.paused === 'object' && !Array.isArray(data.paused)) {
         for (const key of Object.keys(data.paused)) {
             const index = Number(key);
@@ -56,9 +99,27 @@ function decode(data: Partial<SaveData>, migrating: boolean): SaveData {
             if (state && state.history.length) (save.paused ??= {})[index] = state;
         }
     }
+
     if (isValidLang(data.language)) {
         save.language = data.language;
     }
+
+    if (data.dailyRecords && typeof data.dailyRecords === 'object' && !Array.isArray(data.dailyRecords)) {
+        for (const dateKey of Object.keys(data.dailyRecords)) {
+            if (!isValidDateKey(dateKey)) continue;
+            const rec = data.dailyRecords[dateKey];
+            if (rec && typeof rec === 'object' && validMoveCount(rec.bestMoves)) {
+                const stars = validStarRating(rec.stars) ? rec.stars : getDailyStars(dateKey, rec.bestMoves);
+                (save.dailyRecords ??= {})[dateKey] = { bestMoves: rec.bestMoves, stars };
+            }
+        }
+    }
+
+    const dailyResume = validDailyResume(data.dailyResume);
+    if (dailyResume && dailyResume.history.length > 0) {
+        save.dailyResume = dailyResume;
+    }
+
     return save;
 }
 
@@ -70,10 +131,34 @@ export class SaveManager {
     constructor(storage: StoragePort) {
         this.storage = storage;
         const stored = this.read(KEY);
-        const old = stored ? null : this.read(PREVIOUS) || this.read(LEGACY);
-        this.migrated = !!old;
-        this.data = decode(stored || old || {}, !!old);
-        if (old) this.flush(); // Leave previous campaigns intact for rollback.
+        if (stored) {
+            this.migrated = false;
+            this.data = decode(stored, 'v4');
+            return;
+        }
+        const v3 = this.read(V3_KEY);
+        if (v3) {
+            this.migrated = true;
+            this.data = decode(v3, 'v3');
+            this.flush(); // Leave previous campaigns intact for rollback.
+            return;
+        }
+        const v2 = this.read(V2_KEY);
+        if (v2) {
+            this.migrated = true;
+            this.data = decode(v2, 'v2');
+            this.flush();
+            return;
+        }
+        const v1 = this.read(V1_KEY);
+        if (v1) {
+            this.migrated = true;
+            this.data = decode(v1, 'v1');
+            this.flush();
+            return;
+        }
+        this.migrated = false;
+        this.data = decode({}, 'v4');
     }
 
     private read(key: string): Partial<SaveData> | null {
@@ -111,7 +196,51 @@ export class SaveManager {
         return new GameSession(level, resume);
     }
 
+    sessionForDaily(dateKey: string, forceReset = false): GameSession {
+        const resume = !forceReset ? validDailyResume(this.data.dailyResume, dateKey) : null;
+        return GameSession.forDaily(dateKey, resume);
+    }
+
+    getDailyRecord(dateKey: string): DailyRecord | null {
+        return this.data.dailyRecords?.[dateKey] ?? null;
+    }
+
+    getDailyStats(todayKey: string): DailyStats {
+        const records = this.data.dailyRecords ?? {};
+        const keys = Object.keys(records);
+        return {
+            completedCount: keys.length,
+            streak: computeDailyStreak(keys, todayKey),
+            todayRecord: records[todayKey] ?? null,
+        };
+    }
+
     commit(session: GameSession): void {
+        if (session.isDaily) {
+            const dateKey = session.dailyDateKey!;
+            if (session.status === 'won') {
+                const steps = session.steps;
+                const stars = getDailyStars(dateKey, steps);
+                const prev = this.data.dailyRecords?.[dateKey];
+                (this.data.dailyRecords ??= {})[dateKey] = {
+                    bestMoves: prev ? Math.min(prev.bestMoves, steps) : steps,
+                    stars: prev ? (Math.max(prev.stars, stars) as StarRating) : stars,
+                };
+                if (this.data.dailyResume?.dateKey === dateKey) {
+                    delete this.data.dailyResume;
+                }
+            } else {
+                const cp = session.dailyCheckpoint();
+                if (cp && cp.history.length > 0) {
+                    this.data.dailyResume = cp;
+                } else if (this.data.dailyResume?.dateKey === dateKey) {
+                    delete this.data.dailyResume;
+                }
+            }
+            this.flush();
+            return;
+        }
+
         const level = session.level;
         const won = session.status === 'won';
         // Keep only unfinished boards with moves. Resetting the active level discards its history.

@@ -11,6 +11,7 @@ import {
     input,
     KeyCode,
     Label,
+    LabelOutline,
     Node,
     profiler,
     Sprite,
@@ -36,10 +37,12 @@ import {
 } from './core/GameEngine';
 import type { Pickup } from './core/GameEngine';
 import { getLevelTip } from './core/Campaign';
+import { getDailyChallenge, getDailyStars, getTodayDateKey } from './core/DailyChallenge';
 import { GameSession } from './core/GameSession';
 import { detectSystemLang, getStrings } from './core/I18n';
 import type { I18nStrings, Lang } from './core/I18n';
-import { getLevelBoard, LEVEL_COUNT } from './core/LevelManager';
+import { getChapterIndex, getLevelMinSteps, getLevelStars, LEVEL_COUNT } from './core/LevelManager';
+import type { StarRating } from './core/LevelManager';
 import { SaveManager } from './core/SaveManager';
 import {
     formatMoveShort,
@@ -57,6 +60,7 @@ import { buildLevelPicker } from './view/LevelPicker';
 import {
     createLabel,
     createSprite,
+    createStarRow,
     createUINode,
     drawBambooStick,
     drawCirclePanel,
@@ -137,7 +141,9 @@ export class GameApp extends Component {
     private header!: Node;
     private logoSprite!: Sprite;
     private soundIcon!: Sprite;
+    private levelPillNode!: Node;
     private levelLabel!: Label;
+    private levelLabelOutline: LabelOutline | null = null;
     private goalLabel!: Label;
     private rackTitleLabel!: Label;
     private scoreLabel!: Label;
@@ -154,6 +160,7 @@ export class GameApp extends Component {
     private arrows: ArrowRef[] = [];
     private slots: SlotRef[] = [];
     private selectBtn!: ToolBtnRef;
+    private dailyDotBadge!: Node;
     private undoBtn!: ToolBtnRef;
     private resetBtn!: ToolBtnRef;
     private hintBtn!: ToolBtnRef;
@@ -168,6 +175,8 @@ export class GameApp extends Component {
     private get level(): number { return this.session.level; }
     private get board(): string { return this.session.position.board; }
     private get stack(): string { return this.session.position.stack; }
+    private pickerChapter = 0;
+    private levelPillMode: 'campaign' | 'daily' | '' = '';
     private busy = false;
     private adShowing = false;
     private guide = -1;
@@ -393,14 +402,14 @@ export class GameApp extends Component {
         });
 
         const pill = createUINode('LevelPill', row, 212, 86, -286, 0);
-        drawPanel(pill, {
-            w: 198, h: 66, r: 33, fill: '#ff6748',
-            insetBottom: '#de4933', insetBottomH: 6, topHighlight: '#ffa27a',
-        });
-        this.levelLabel = createLabel('LevelText', pill, {
+        this.levelPillNode = pill;
+        this.drawLevelPill('campaign');
+        const levelLabelRes = createLabel('LevelText', pill, {
             text: this.t.levelPill(1), size: 34, color: '#ffffff', x: -14, w: 142, h: 50,
             shrink: true, outlineColor: '#cb4026', outlineWidth: 2,
-        }).label;
+        });
+        this.levelLabel = levelLabelRes.label;
+        this.levelLabelOutline = levelLabelRes.node.getComponent(LabelOutline);
         createSprite('ChooseLevel', pill, this.assets.get('icon_arrow'), 26, 26, 64, 0)
             .node.setRotationFromEuler(0, 0, -90);
         this.bindPress(pill, () => {
@@ -620,6 +629,11 @@ export class GameApp extends Component {
                 y: 2,
                 shrink: true,
             }).label;
+            if (id === 'SelectLevelBtn') {
+                this.dailyDotBadge = createUINode('DailyDot', btn, 26, 26, 72, 34);
+                drawCirclePanel(this.dailyDotBadge, 11, '#ff5238', '#ffffff', 3);
+                this.dailyDotBadge.active = false;
+            }
             if (hint) {
                 this.hintAdBadge = createUINode('AdBadge', btn, 62, 30, 62, 38);
                 drawPanel(this.hintAdBadge, {
@@ -766,25 +780,76 @@ export class GameApp extends Component {
         this.renderAll();
     }
 
+    private drawLevelPill(mode: 'campaign' | 'daily'): void {
+        if (this.levelPillMode === mode || !this.levelPillNode) return;
+        this.levelPillMode = mode;
+        const isDaily = mode === 'daily';
+        drawPanel(this.levelPillNode, {
+            w: 198,
+            h: 66,
+            r: 33,
+            fill: isDaily ? '#33ad74' : '#ff6748',
+            insetBottom: isDaily ? '#228a59' : '#de4933',
+            insetBottomH: 6,
+            topHighlight: isDaily ? '#7ae2af' : '#ffa27a',
+        });
+        if (this.levelLabelOutline) {
+            this.levelLabelOutline.color = hex(isDaily ? '#1f7049' : '#cb4026');
+        }
+    }
+
+    private currentMinSteps(): number {
+        if (this.session.isDaily) {
+            return getDailyChallenge(this.session.dailyDateKey!).minSteps;
+        }
+        return getLevelMinSteps(this.level);
+    }
+
     private restartCurrentLevel(): void {
         Platform.logEvent('level_retry', {
-            level: this.level + 1,
+            mode: this.session.isDaily ? 'daily' : 'campaign',
+            level: this.session.isDaily ? 0 : this.level + 1,
+            daily_date: this.session.dailyDateKey ?? '',
             from_status: this.session.status,
             moves_before: this.session.steps,
         });
+        if (this.session.isDaily) {
+            this.startDaily(true);
+            return;
+        }
         this.startLevel(this.level);
     }
 
     private startLevel(levelIdx: number): void {
-        const isReset = levelIdx === this.level;
+        const isReset = !this.session.isDaily && levelIdx === this.level;
         const next = isReset ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx);
         if (!next) return;
         this.stopAutoPlay();
         this.session = next;
         this.saves.commit(this.session);
         Platform.logEvent('level_start', {
+            mode: 'campaign',
             level: this.session.level + 1,
             resumed: !isReset && this.session.steps > 0 ? 1 : 0,
+            lang: this.lang,
+        });
+        this.debugOpeningFilter = -1;
+        this.debugPage = 0;
+        this.updateGuide();
+        this.renderAll();
+        if (this.debugMode) this.scheduleDebugAnalysis();
+    }
+
+    private startDaily(forceReset = false): void {
+        const dateKey = getTodayDateKey();
+        const next = this.saves.sessionForDaily(dateKey, forceReset);
+        this.stopAutoPlay();
+        this.session = next;
+        this.saves.commit(this.session);
+        Platform.logEvent('level_start', {
+            mode: 'daily',
+            daily_date: dateKey,
+            resumed: !forceReset && this.session.steps > 0 ? 1 : 0,
             lang: this.lang,
         });
         this.debugOpeningFilter = -1;
@@ -797,7 +862,11 @@ export class GameApp extends Component {
     private undoMove(): void {
         if (this.busy || this.adShowing || this.autoPlaying || !this.session.undo()) return;
         this.saves.commit(this.session);
-        Platform.logEvent('move_undo', { level: this.level + 1, step_after: this.session.steps });
+        Platform.logEvent('move_undo', {
+            mode: this.session.isDaily ? 'daily' : 'campaign',
+            level: this.session.isDaily ? 0 : this.level + 1,
+            step_after: this.session.steps,
+        });
         this.audio.playUndo();
         Platform.haptic('light');
         this.updateGuide();
@@ -806,11 +875,14 @@ export class GameApp extends Component {
 
     // Fade guidance from a complete demonstration to one suggested opening.
     private updateGuide(): void {
-        const guided = this.level === 0 || (this.level === 1 && this.session.steps === 0);
+        const guided = !this.session.isDaily && (this.level === 0 || (this.level === 1 && this.session.steps === 0));
         this.guide = guided && this.session.status === 'playing' ? this.session.hint() : -1;
     }
 
     private usesRewardedAd(): boolean {
+        if (this.session.isDaily) {
+            return Platform.isRewardedAdEnabled();
+        }
         return shouldUseRewardedAdForHint(this.level, Platform.isRewardedAdEnabled());
     }
 
@@ -851,7 +923,12 @@ export class GameApp extends Component {
             this.tipLabel.string = this.t.tipHintShown(describeMove(this.guide, this.lang));
             this.audio.playHint();
             Platform.haptic('light');
-            Platform.logEvent('hint_used', { level: this.level + 1, via_ad: viaAd ? 1 : 0, rescued: 0 });
+            Platform.logEvent('hint_used', {
+                mode: this.session.isDaily ? 'daily' : 'campaign',
+                level: this.session.isDaily ? 0 : this.level + 1,
+                via_ad: viaAd ? 1 : 0,
+                rescued: 0,
+            });
             return;
         }
 
@@ -867,7 +944,8 @@ export class GameApp extends Component {
                 this.audio.playHint();
                 Platform.haptic('success');
                 Platform.logEvent('hint_used', {
-                    level: this.level + 1,
+                    mode: this.session.isDaily ? 'daily' : 'campaign',
+                    level: this.session.isDaily ? 0 : this.level + 1,
                     via_ad: 1,
                     rescued: 1,
                     steps_rewound: rescued.stepsRewound,
@@ -902,7 +980,8 @@ export class GameApp extends Component {
                 this.audio.playHint();
                 Platform.haptic('success');
                 Platform.logEvent('rescue_used', {
-                    level: this.level + 1,
+                    mode: this.session.isDaily ? 'daily' : 'campaign',
+                    level: this.session.isDaily ? 0 : this.level + 1,
                     steps_rewound: rescued.stepsRewound,
                 });
                 return;
@@ -922,7 +1001,8 @@ export class GameApp extends Component {
     }
 
     private renderAll(): void {
-        this.levelLabel.string = this.t.levelPill(this.level + 1);
+        this.drawLevelPill(this.session.isDaily ? 'daily' : 'campaign');
+        this.levelLabel.string = this.session.isDaily ? this.t.dailyPill : this.t.levelPill(this.level + 1);
 
         for (let i = 0; i < TOTAL_CELLS; i++) {
             const ch = this.board[i];
@@ -952,11 +1032,24 @@ export class GameApp extends Component {
         this.setToolDisabled(this.resetBtn, locked);
         this.setToolDisabled(this.hintBtn, locked);
         this.hintAdBadge.active = this.usesRewardedAd();
+        const todayDone = this.saves.getDailyRecord(getTodayDateKey()) !== null;
+        this.dailyDotBadge.active = !todayDone && !this.session.isDaily;
 
-        this.feedbackLabel.string = this.stack.length >= 5 ? this.t.feedbackWarn : this.t.feedbackNormal;
+        const minSteps = this.currentMinSteps();
+        if (this.stack.length >= 5) {
+            this.feedbackLabel.string = this.t.feedbackWarn;
+        } else if (this.session.steps > 0 || this.session.isDaily) {
+            this.feedbackLabel.string = this.t.feedbackStepsTarget(this.session.steps, minSteps);
+        } else {
+            this.feedbackLabel.string = this.t.feedbackNormal;
+        }
         if (!this.autoPlaying && !this.adShowing) {
             this.tipLabel.string = this.t.tipDefault;
-            if (!this.session.steps) {
+            if (this.session.isDaily) {
+                if (!this.session.steps) {
+                    this.tipLabel.string = this.t.tipDaily(this.session.dailyDateKey!, minSteps);
+                }
+            } else if (!this.session.steps) {
                 this.tipLabel.string = getLevelTip(this.level, this.lang);
             } else if (this.guide >= 0) {
                 this.tipLabel.string = this.t.tipGuide(describeMove(this.guide, this.lang));
@@ -1126,7 +1219,9 @@ export class GameApp extends Component {
             this.audio.playFail();
             Platform.haptic('error');
             Platform.logEvent('level_fail', {
-                level: this.level + 1,
+                mode: this.session.isDaily ? 'daily' : 'campaign',
+                level: this.session.isDaily ? 0 : this.level + 1,
+                daily_date: this.session.dailyDateKey ?? '',
                 moves: this.session.steps,
                 remaining_fruits: remainingCount(this.board),
                 stack_count: this.stack.length,
@@ -1137,28 +1232,63 @@ export class GameApp extends Component {
             this.updateDebugBar();
             this.audio.playWin();
             Platform.haptic('success');
-            const best = this.saves.data.bestMoves[this.level];
-            const last = this.level === LEVEL_COUNT - 1;
-            Platform.logEvent('level_complete', {
-                level: this.level + 1,
-                moves: this.session.steps,
-                best_moves: best ?? this.session.steps,
-            });
-            this.showDialog(
-                last ? this.t.winTitleLast : this.t.winTitle,
-                this.t.winMessage(this.level + 1, this.session.steps, best, TOTAL_CELLS),
-                [
-                    { label: this.t.winReplay, primary: false, onClick: () => this.restartCurrentLevel() },
-                    {
-                        label: last ? this.t.winSelectLevel : this.t.winNext,
-                        primary: true,
-                        onClick: () => this.continueAfterWin(),
-                    },
-                ],
-                'POS',
-            );
+            const minSteps = this.currentMinSteps();
+            if (this.session.isDaily) {
+                const dateKey = this.session.dailyDateKey!;
+                const stars = getDailyStars(dateKey, this.session.steps);
+                const stats = this.saves.getDailyStats(dateKey);
+                const best = stats.todayRecord?.bestMoves ?? this.session.steps;
+                Platform.logEvent('level_complete', {
+                    mode: 'daily',
+                    daily_date: dateKey,
+                    moves: this.session.steps,
+                    best_moves: best,
+                    min_steps: minSteps,
+                    stars,
+                });
+                this.showWinDialog({
+                    title: this.t.winDailyTitle,
+                    message: this.t.winDailyMessage(dateKey, this.session.steps, best, stats.streak, stats.completedCount),
+                    stars,
+                    minSteps,
+                    buttons: [
+                        { label: this.t.winReplay, primary: false, onClick: () => this.startDaily(true) },
+                        { label: this.t.winBackCampaign, primary: true, onClick: () => this.startLevel(this.saves.data.currentLevel) },
+                    ],
+                });
+            } else {
+                const best = this.saves.data.bestMoves[this.level] ?? this.session.steps;
+                const stars = getLevelStars(this.level, this.session.steps);
+                const last = this.level === LEVEL_COUNT - 1;
+                Platform.logEvent('level_complete', {
+                    mode: 'campaign',
+                    level: this.level + 1,
+                    moves: this.session.steps,
+                    best_moves: best,
+                    min_steps: minSteps,
+                    stars,
+                });
+                const todayDone = this.saves.getDailyRecord(getTodayDateKey()) !== null;
+                const primaryBtn = last && !todayDone
+                    ? { label: this.t.winDailyBtn, primary: true, onClick: () => this.startDaily(false) }
+                    : {
+                          label: last ? this.t.winSelectLevel : this.t.winNext,
+                          primary: true,
+                          onClick: () => this.continueAfterWin(),
+                      };
+                this.showWinDialog({
+                    title: last ? this.t.winTitleLast : this.t.winTitle,
+                    message: this.t.winMessage(this.level + 1, this.session.steps, best, TOTAL_CELLS),
+                    stars,
+                    minSteps,
+                    buttons: [
+                        { label: this.t.winReplay, primary: false, onClick: () => this.restartCurrentLevel() },
+                        primaryBtn,
+                    ],
+                });
+            }
         } else if (!this.autoPlaying) {
-            if (combo > 1 && this.level >= 3) {
+            if (combo > 1 && (this.session.isDaily || this.level >= 3)) {
                 this.tipLabel.string = this.t.tipCombo(combo, 3 * combo);
             }
         }
@@ -1410,22 +1540,155 @@ export class GameApp extends Component {
     }
 
     private continueAfterWin(): void {
+        if (this.session.isDaily) {
+            this.startLevel(this.saves.data.currentLevel);
+            return;
+        }
         const last = this.level === LEVEL_COUNT - 1;
         this.startLevel(this.saves.data.currentLevel);
         if (last) this.showLevelPicker();
     }
 
-    private showLevelPicker(upgraded = false): void {
-        this.highlightMove(this.guide);
-        this.prepareDialog(744, 1080, 56);
-        buildLevelPicker(this.dialogCard, this.assets, this.saves.data, this.lang, this.bindPress.bind(this), level => {
-            this.closeDialog();
-            if (level !== this.level) {
-                Platform.haptic('light');
-                this.startLevel(level);
-            }
-        }, () => this.closeDialog(), upgraded);
+    private showWinDialog(opts: {
+        title: string;
+        message: string;
+        stars: StarRating;
+        minSteps: number;
+        buttons: Array<{ label: string; primary: boolean; onClick: () => void }>;
+    }): void {
+        const cardW = 704;
+        const cardH = 656;
+        this.prepareDialog(cardW, cardH, 66);
+
+        // Top 3-star trophy showcase with staggered pop-in
+        const starsY = cardH * 0.5 - 106;
+        const starNodes = createStarRow(this.dialogCard, opts.stars, 48, 128, 0, starsY, 18);
+        for (const dir of [-1, 1]) {
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 44, 44, dir * 212, starsY + 26);
+            createSprite('Twinkle', this.dialogCard, this.assets.get('spark'), 28, 28, dir * 234, starsY - 18);
+        }
+        starNodes.forEach((node, idx) => {
+            if (idx >= opts.stars) return;
+            node.setScale(0.2, 0.2, 1);
+            tween(node)
+                .delay(0.1 + idx * 0.14)
+                .to(0.26, { scale: new Vec3(1.16, 1.16, 1) }, { easing: 'backOut' })
+                .to(0.1, { scale: new Vec3(1, 1, 1) })
+                .start();
+        });
+
+        // Heading
+        const headingY = starsY - 110;
+        createLabel('Heading', this.dialogCard, {
+            text: opts.title,
+            size: 48,
+            color: '#713621',
+            w: cardW - 80,
+            h: 64,
+            y: headingY,
+            shrink: true,
+        });
+
+        // Star target badge / praise line
+        const starHintY = headingY - 62;
+        const starHintText = opts.stars === 3 ? this.t.winStarPerfect : this.t.winStarTarget(opts.minSteps);
+        const starPill = createUINode('StarHintPill', this.dialogCard, 480, 46, 0, starHintY);
+        drawPanel(starPill, {
+            w: 480,
+            h: 46,
+            r: 23,
+            fill: opts.stars === 3 ? '#fff0b3' : '#f7ead0',
+            border: opts.stars === 3 ? '#e39c25' : '#d5b382',
+            borderWidth: 2,
+        });
+        createLabel('StarHintText', starPill, {
+            text: starHintText,
+            size: 24,
+            color: opts.stars === 3 ? '#9a540e' : '#85532c',
+            w: 452,
+            h: 36,
+            shrink: true,
+        });
+
+        // Body message
+        createLabel('Message', this.dialogCard, {
+            text: opts.message,
+            size: 30,
+            color: '#713621',
+            bold: false,
+            w: cardW - 88,
+            h: 112,
+            y: starHintY - 94,
+            align: Label.HorizontalAlign.CENTER,
+            wrap: true,
+            lineHeight: 44,
+        });
+
+        // Action buttons
+        const btnY = -cardH * 0.5 + 86;
+        const btnW = opts.buttons.length === 1 ? 560 : 292;
+        opts.buttons.forEach((b, idx) => {
+            const x = opts.buttons.length === 1 ? 0 : idx === 0 ? -158 : 158;
+            const btnNode = createUINode(`Option_${idx}`, this.dialogCard, btnW, 96, x, btnY);
+            drawActionButton(btnNode, btnW, b.primary);
+            createLabel('Text', btnNode, {
+                text: b.label,
+                size: 36,
+                color: b.primary ? '#ffffff' : '#81411d',
+                w: btnW - 28,
+                h: 60,
+                shrink: true,
+            });
+            this.bindPress(btnNode, () => {
+                this.closeDialog();
+                b.onClick();
+            });
+        });
+
         this.animateDialog();
+    }
+
+    private showLevelPicker(upgraded = false, chapterOverride?: number, animate = true): void {
+        this.highlightMove(this.guide);
+        if (chapterOverride !== undefined) {
+            this.pickerChapter = chapterOverride;
+        } else {
+            const refLevel = this.session.isDaily ? this.saves.data.currentLevel : this.level;
+            this.pickerChapter = getChapterIndex(refLevel);
+        }
+        const todayKey = getTodayDateKey();
+        this.prepareDialog(744, 1080, 56);
+        buildLevelPicker({
+            card: this.dialogCard,
+            assets: this.assets,
+            save: this.saves.data,
+            lang: this.lang,
+            todayKey,
+            dailyStats: this.saves.getDailyStats(todayKey),
+            chapter: this.pickerChapter,
+            isPlayingDaily: this.session.isDaily,
+            upgraded,
+            bindPress: this.bindPress.bind(this),
+            selectLevel: (level) => {
+                this.closeDialog();
+                if (this.session.isDaily || level !== this.level) {
+                    Platform.haptic('light');
+                    this.startLevel(level);
+                }
+            },
+            selectDaily: () => {
+                this.closeDialog();
+                Platform.haptic('light');
+                const alreadyToday = this.session.isDaily && this.session.dailyDateKey === todayKey;
+                this.startDaily(alreadyToday && this.session.status === 'won');
+            },
+            selectChapter: (ch) => {
+                Platform.haptic('light');
+                this.showLevelPicker(upgraded, ch, false);
+            },
+            close: () => this.closeDialog(),
+        });
+        if (animate) this.animateDialog();
     }
 
     private showLossDialog(): void {
@@ -1880,7 +2143,7 @@ export class GameApp extends Component {
 
     private scheduleDebugAnalysis(): void {
         if (!this.debugMode) return;
-        const initialBoard = getLevelBoard(this.level);
+        const initialBoard = this.session.initialBoard;
         if (this.debugSolutions && this.debugSolutions.board === initialBoard) {
             this.debugBuilder = null;
             this.updateDebugBar();
@@ -1974,7 +2237,9 @@ export class GameApp extends Component {
 
         // Header
         createLabel('DebugTitle', this.dialogCard, {
-            text: this.t.debugDialogTitle(this.level + 1),
+            text: this.session.isDaily
+                ? this.t.debugDialogTitleDaily(this.session.dailyDateKey!)
+                : this.t.debugDialogTitle(this.level + 1),
             size: 40,
             color: '#713621',
             w: cardW - 72,
@@ -2231,7 +2496,9 @@ export class GameApp extends Component {
 
         // Always start cleanly from the level's initial board so the full chosen solution plays out faithfully.
         if (this.session.steps > 0 || this.session.status !== 'playing') {
-            this.session = new GameSession(this.level);
+            this.session = this.session.isDaily
+                ? GameSession.forDaily(this.session.dailyDateKey!)
+                : new GameSession(this.level);
             this.saves.commit(this.session);
         }
 
