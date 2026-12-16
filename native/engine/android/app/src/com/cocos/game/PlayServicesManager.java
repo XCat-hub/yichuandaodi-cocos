@@ -1,0 +1,308 @@
+package com.cocos.game;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+
+import com.cocos.lib.CocosHelper;
+import com.cocos.lib.JsbBridge;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.UserMessagingPlatform;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.analytics.FirebaseAnalytics;
+
+import org.json.JSONObject;
+
+import java.util.Iterator;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Manages Google UMP (GDPR consent), AdMob Rewarded Ads, and Firebase Analytics on Android.
+ * Fails gracefully when google-services.json is not yet present or when offline.
+ */
+public final class PlayServicesManager {
+    private static final String TAG = "FruitSkewerPlay";
+    private static final String FALLBACK_TEST_REWARDED_ID = "ca-app-pub-3940256099942544/5224354917";
+
+    private final Activity activity;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean mobileAdsStarted = new AtomicBoolean(false);
+
+    private ConsentInformation consentInformation;
+    private FirebaseAnalytics firebaseAnalytics;
+    private volatile RewardedAd rewardedAd;
+    private volatile boolean loadingRewardedAd = false;
+    private volatile boolean privacyOptionsRequired = false;
+
+    public PlayServicesManager(Activity activity) {
+        this.activity = activity;
+    }
+
+    public void init() {
+        initFirebaseSafely();
+        initConsentAndAds();
+    }
+
+    public boolean isPrivacyOptionsRequired() {
+        return privacyOptionsRequired;
+    }
+
+    public boolean isRewardedAdReady() {
+        return rewardedAd != null;
+    }
+
+    private void initFirebaseSafely() {
+        try {
+            if (!FirebaseApp.getApps(activity).isEmpty()) {
+                firebaseAnalytics = FirebaseAnalytics.getInstance(activity);
+                Log.i(TAG, "Firebase Analytics initialized.");
+            } else {
+                Log.i(TAG, "FirebaseApp not configured (google-services.json missing); analytics will log locally.");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Firebase Analytics unavailable: " + t.getMessage());
+        }
+    }
+
+    private void initConsentAndAds() {
+        try {
+            ConsentRequestParameters params = new ConsentRequestParameters.Builder()
+                .setTagForUnderAgeOfConsent(false)
+                .build();
+
+            consentInformation = UserMessagingPlatform.getConsentInformation(activity);
+            consentInformation.requestConsentInfoUpdate(
+                activity,
+                params,
+                () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
+                    if (formError != null) {
+                        Log.w(TAG, "UMP consent form error: " + formError.getMessage());
+                    }
+                    updatePrivacyOptionsState();
+                    if (consentInformation.canRequestAds()) {
+                        initializeMobileAds();
+                    }
+                }),
+                requestError -> {
+                    Log.w(TAG, "UMP consent info update failed: " + requestError.getMessage());
+                    updatePrivacyOptionsState();
+                    if (consentInformation.canRequestAds()) {
+                        initializeMobileAds();
+                    }
+                }
+            );
+
+            // Returning users who already gave consent can initialize ads immediately.
+            updatePrivacyOptionsState();
+            if (consentInformation.canRequestAds()) {
+                initializeMobileAds();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "UMP initialization error, falling back to MobileAds init: " + t.getMessage());
+            initializeMobileAds();
+        }
+    }
+
+    private void updatePrivacyOptionsState() {
+        if (consentInformation == null) return;
+        boolean required =
+            consentInformation.getPrivacyOptionsRequirementStatus()
+                == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+        privacyOptionsRequired = required;
+        sendToJs("privacy_state", "{\"required\":" + required + "}");
+    }
+
+    public void showPrivacyOptionsForm() {
+        mainHandler.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            try {
+                UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
+                    if (formError != null) {
+                        Log.w(TAG, "Privacy options form error: " + formError.getMessage());
+                    }
+                    updatePrivacyOptionsState();
+                    if (consentInformation != null && consentInformation.canRequestAds()) {
+                        initializeMobileAds();
+                    }
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to open privacy options form: " + t.getMessage());
+            }
+        });
+    }
+
+    private void initializeMobileAds() {
+        if (!mobileAdsStarted.compareAndSet(false, true)) return;
+        mainHandler.post(() -> {
+            try {
+                MobileAds.initialize(activity, initializationStatus -> loadRewardedAd());
+            } catch (Throwable t) {
+                mobileAdsStarted.set(false);
+                Log.w(TAG, "MobileAds.initialize failed: " + t.getMessage());
+            }
+        });
+    }
+
+    private String getRewardedAdUnitId() {
+        try {
+            int resId = activity.getResources().getIdentifier(
+                "admob_rewarded_ad_unit_id",
+                "string",
+                activity.getPackageName()
+            );
+            if (resId != 0) {
+                String value = activity.getString(resId);
+                if (value != null && !value.trim().isEmpty()) {
+                    return value.trim();
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Cannot read admob_rewarded_ad_unit_id: " + t.getMessage());
+        }
+        return FALLBACK_TEST_REWARDED_ID;
+    }
+
+    public void loadRewardedAd() {
+        mainHandler.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (rewardedAd != null || loadingRewardedAd) return;
+            if (consentInformation != null && !consentInformation.canRequestAds()) return;
+            if (!mobileAdsStarted.get()) {
+                initializeMobileAds();
+                return;
+            }
+
+            loadingRewardedAd = true;
+            String adUnitId = getRewardedAdUnitId();
+            AdRequest adRequest = new AdRequest.Builder().build();
+            RewardedAd.load(activity, adUnitId, adRequest, new RewardedAdLoadCallback() {
+                @Override
+                public void onAdLoaded(@NonNull RewardedAd ad) {
+                    loadingRewardedAd = false;
+                    rewardedAd = ad;
+                    sendToJs("ad_ready", "{\"ready\":true}");
+                    Log.i(TAG, "Rewarded ad loaded.");
+                }
+
+                @Override
+                public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                    loadingRewardedAd = false;
+                    rewardedAd = null;
+                    sendToJs("ad_ready", "{\"ready\":false}");
+                    Log.w(TAG, "Rewarded ad failed to load: " + loadAdError.getMessage());
+                }
+            });
+        });
+    }
+
+    public void showRewardedAd(int requestId, String placement) {
+        mainHandler.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                sendRewardedResult(requestId, "unavailable");
+                return;
+            }
+            final RewardedAd ad = rewardedAd;
+            if (ad == null) {
+                loadRewardedAd();
+                sendRewardedResult(requestId, "unavailable");
+                return;
+            }
+
+            rewardedAd = null;
+            sendToJs("ad_ready", "{\"ready\":false}");
+
+            final boolean[] earned = { false };
+            final boolean[] settled = { false };
+
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    if (!settled[0]) {
+                        settled[0] = true;
+                        sendRewardedResult(requestId, earned[0] ? "rewarded" : "dismissed");
+                    }
+                    loadRewardedAd();
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                    Log.w(TAG, "Rewarded ad failed to show (" + placement + "): " + adError.getMessage());
+                    if (!settled[0]) {
+                        settled[0] = true;
+                        sendRewardedResult(requestId, "unavailable");
+                    }
+                    loadRewardedAd();
+                }
+            });
+
+            try {
+                ad.show(activity, rewardItem -> earned[0] = true);
+            } catch (Throwable t) {
+                Log.w(TAG, "Exception showing rewarded ad: " + t.getMessage());
+                if (!settled[0]) {
+                    settled[0] = true;
+                    sendRewardedResult(requestId, "unavailable");
+                }
+                loadRewardedAd();
+            }
+        });
+    }
+
+    public void logAnalyticsEvent(String jsonPayload) {
+        if (jsonPayload == null || jsonPayload.isEmpty()) return;
+        try {
+            JSONObject obj = new JSONObject(jsonPayload);
+            String eventName = obj.optString("name", "");
+            if (eventName.isEmpty()) return;
+
+            JSONObject paramsObj = obj.optJSONObject("params");
+            if (firebaseAnalytics == null) {
+                Log.d(TAG, "[Analytics local] " + eventName + " " + (paramsObj != null ? paramsObj.toString() : "{}"));
+                return;
+            }
+
+            Bundle bundle = new Bundle();
+            if (paramsObj != null) {
+                Iterator<String> keys = paramsObj.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    Object val = paramsObj.opt(key);
+                    if (val instanceof Integer) {
+                        bundle.putLong(key, ((Integer) val).longValue());
+                    } else if (val instanceof Long) {
+                        bundle.putLong(key, (Long) val);
+                    } else if (val instanceof Double) {
+                        bundle.putDouble(key, (Double) val);
+                    } else if (val instanceof Number) {
+                        bundle.putDouble(key, ((Number) val).doubleValue());
+                    } else if (val != null) {
+                        bundle.putString(key, String.valueOf(val));
+                    }
+                }
+            }
+            firebaseAnalytics.logEvent(eventName, bundle);
+        } catch (Throwable t) {
+            Log.w(TAG, "logAnalyticsEvent failed: " + t.getMessage());
+        }
+    }
+
+    private void sendRewardedResult(int requestId, String status) {
+        sendToJs("rewarded_result", "{\"requestId\":" + requestId + ",\"status\":\"" + status + "\"}");
+    }
+
+    private void sendToJs(final String event, final String payload) {
+        CocosHelper.runOnGameThread(() -> JsbBridge.sendToScript(event, payload));
+    }
+}

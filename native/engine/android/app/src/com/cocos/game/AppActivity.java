@@ -25,25 +25,44 @@ THE SOFTWARE.
 package com.cocos.game;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
-import android.content.Intent;
-import android.content.res.Configuration;
+import android.util.Log;
 
-import com.cocos.service.SDKWrapper;
 import com.cocos.lib.CocosActivity;
+import com.cocos.lib.CocosHelper;
 import com.cocos.lib.JsbBridge;
+import com.cocos.service.SDKWrapper;
+
+import org.json.JSONObject;
 
 public class AppActivity extends CocosActivity {
 
+    private static final String TAG = "FruitSkewerActivity";
     private static volatile boolean sIsDebuggable = false;
+    private static volatile PlayServicesManager sPlayServicesManager = null;
+
+    private PlayServicesManager playServicesManager;
 
     public static boolean isDebugBuild() {
         return sIsDebuggable;
+    }
+
+    public static boolean isPrivacyOptionsRequired() {
+        PlayServicesManager manager = sPlayServicesManager;
+        return manager != null && manager.isPrivacyOptionsRequired();
+    }
+
+    public static boolean isRewardedAdReady() {
+        PlayServicesManager manager = sPlayServicesManager;
+        return manager != null && manager.isRewardedAdReady();
     }
 
     @Override
@@ -52,13 +71,82 @@ public class AppActivity extends CocosActivity {
         sIsDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         // DO OTHER INITIALIZATION BELOW
         SDKWrapper.shared().init(this);
-        setupHapticBridge();
+        playServicesManager = new PlayServicesManager(this);
+        sPlayServicesManager = playServicesManager;
+        setupNativeBridge();
+        playServicesManager.init();
     }
 
-    private void setupHapticBridge() {
+    private void setupNativeBridge() {
         JsbBridge.setCallback((arg0, arg1) -> {
-            if ("haptic".equals(arg0)) {
-                triggerHaptic(arg1);
+            String payload = arg1 != null ? arg1 : "";
+            if ("bridge_ready".equals(arg0)) {
+                pushBridgeState();
+            } else if ("haptic".equals(arg0)) {
+                triggerHaptic(payload);
+            } else if ("analytics".equals(arg0)) {
+                if (playServicesManager != null) {
+                    playServicesManager.logAnalyticsEvent(payload);
+                }
+            } else if ("rewarded_load".equals(arg0)) {
+                if (playServicesManager != null) {
+                    playServicesManager.loadRewardedAd();
+                }
+            } else if ("rewarded_show".equals(arg0)) {
+                handleRewardedShow(payload);
+            } else if ("privacy_options".equals(arg0)) {
+                if (playServicesManager != null) {
+                    playServicesManager.showPrivacyOptionsForm();
+                }
+            } else if ("open_url".equals(arg0)) {
+                openExternalUrl(payload);
+            }
+        });
+    }
+
+    private void pushBridgeState() {
+        boolean privacyRequired = playServicesManager != null && playServicesManager.isPrivacyOptionsRequired();
+        boolean adReady = playServicesManager != null && playServicesManager.isRewardedAdReady();
+        final String json = "{\"adEnabled\":true,\"adReady\":" + adReady + ",\"privacyRequired\":" + privacyRequired + "}";
+        CocosHelper.runOnGameThread(() -> JsbBridge.sendToScript("bridge_state", json));
+    }
+
+    private void handleRewardedShow(String payload) {
+        int requestId = 0;
+        String placement = "";
+        try {
+            if (!payload.isEmpty()) {
+                JSONObject obj = new JSONObject(payload);
+                requestId = obj.optInt("requestId", 0);
+                placement = obj.optString("placement", "");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to parse rewarded_show payload: " + t.getMessage());
+        }
+        if (playServicesManager != null) {
+            playServicesManager.showRewardedAd(requestId, placement);
+        } else {
+            final int id = requestId;
+            CocosHelper.runOnGameThread(() ->
+                JsbBridge.sendToScript("rewarded_result", "{\"requestId\":" + id + ",\"status\":\"unavailable\"}")
+            );
+        }
+    }
+
+    private void openExternalUrl(String url) {
+        if (url == null || url.isEmpty()) {
+            return;
+        }
+        String lower = url.toLowerCase();
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+            return;
+        }
+        runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                startActivity(intent);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to open URL: " + t.getMessage());
             }
         });
     }
@@ -111,6 +199,9 @@ public class AppActivity extends CocosActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (sPlayServicesManager == playServicesManager) {
+            sPlayServicesManager = null;
+        }
         // Workaround in https://stackoverflow.com/questions/16283079/re-launch-of-activity-on-home-button-but-only-the-first-time/16447508
         if (!isTaskRoot()) {
             return;
