@@ -435,19 +435,30 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.ok(dSession.play(dSession.hint()));
     dSaves.commit(dSession);
 
-    // Reload from storage: campaign resume untouched, daily resume restored!
+    // Reload from storage: campaign resume untouched, daily resume & lastMode restored!
     const dReloaded = new SaveManager(dStore);
     assert.deepEqual(dReloaded.data.resume, campCheckpointBefore);
     assert.equal(dReloaded.data.currentLevel, 0);
     assert.equal(dReloaded.data.unlockedLevel, 0);
     assert.ok(validDailyResume(dReloaded.data.dailyResume, today));
     assert.equal(validDailyResume(dReloaded.data.dailyResume, '2026-12-17'), null);
+    assert.equal(dReloaded.hasDailyResume(today), true);
+    assert.equal(dReloaded.hasDailyResume('2026-12-17'), false);
+    assert.equal(dReloaded.shouldResumeDailyOnLaunch(today), true);
+    assert.equal(dReloaded.shouldResumeDailyOnLaunch('2026-12-17'), false);
 
-    const dResumed = dReloaded.sessionForDaily(today);
+    // Switching back to campaign clears lastMode while preserving today's dailyResume.
+    dReloaded.commit(dReloaded.sessionForLevel(0));
+    const afterSwitchBack = new SaveManager(dStore);
+    assert.equal(afterSwitchBack.hasDailyResume(today), true);
+    assert.equal(afterSwitchBack.shouldResumeDailyOnLaunch(today), false);
+    assert.deepEqual(afterSwitchBack.data.resume, campCheckpointBefore);
+
+    const dResumed = afterSwitchBack.sessionForDaily(today);
     assert.equal(dResumed.steps, 1);
     while (dResumed.status === 'playing') assert.ok(dResumed.play(dResumed.hint()));
     assert.equal(dResumed.status, 'won');
-    dReloaded.commit(dResumed);
+    afterSwitchBack.commit(dResumed);
 
     const afterDaily = new SaveManager(dStore);
     const rec = afterDaily.getDailyRecord(today);
@@ -455,6 +466,8 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.equal(rec.bestMoves, dResumed.steps);
     assert.equal(rec.stars, getDailyStars(today, dResumed.steps));
     assert.equal(afterDaily.data.dailyResume, undefined);
+    assert.equal(afterDaily.data.lastMode, undefined);
+    assert.equal(afterDaily.shouldResumeDailyOnLaunch(today), false);
     assert.deepEqual(afterDaily.data.resume, campCheckpointBefore);
     const stats = afterDaily.getDailyStats(today);
     assert.equal(stats.completedCount, 1);

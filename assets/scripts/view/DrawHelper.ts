@@ -416,3 +416,120 @@ export function createStarRow(
     }
     return nodes;
 }
+
+/**
+ * Draw a warm hand-crafted calendar icon for the Daily Challenge mode button (48x48 bounds).
+ */
+export function drawDailyIcon(node: Node): Graphics {
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    g.clear();
+    g.lineJoin = Graphics.LineJoin.ROUND;
+    g.lineCap = Graphics.LineCap.ROUND;
+
+    // Calendar body shadow + cream card
+    g.fillColor = hex('#b86835');
+    g.roundRect(-18, -20, 36, 34, 8);
+    g.fill();
+    g.fillColor = hex('#fff6dc');
+    g.roundRect(-18, -18, 36, 34, 8);
+    g.fill();
+
+    // Emerald green top header band matching Daily theme
+    g.fillColor = hex('#33ad74');
+    g.roundRect(-18, 5, 36, 11, 7);
+    g.fill();
+    g.rect(-18, 4, 36, 6);
+    g.fill();
+
+    // Crisp warm outline
+    g.strokeColor = hex('#8c4520');
+    g.lineWidth = 3;
+    g.roundRect(-18, -18, 36, 34, 8);
+    g.stroke();
+
+    // Top spiral binding rings
+    g.strokeColor = hex('#713621');
+    g.lineWidth = 3.5;
+    for (const rx of [-8, 8]) {
+        g.moveTo(rx, 13);
+        g.lineTo(rx, 21);
+    }
+    g.stroke();
+
+    // Cute golden star in the calendar body
+    drawStar(g, 0, -7, 8, true, 1.5);
+    return g;
+}
+
+/**
+ * Draw a crisp return-to-campaign icon for switching from Daily back to Mainline (48x48 bounds).
+ */
+export function drawMainlineIcon(node: Node): Graphics {
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    g.clear();
+    g.lineJoin = Graphics.LineJoin.ROUND;
+    g.lineCap = Graphics.LineCap.ROUND;
+
+    // Soft orange badge backdrop
+    g.fillColor = hex('#ff6748');
+    g.circle(0, 0, 20);
+    g.fill();
+    g.strokeColor = hex('#b63e2a');
+    g.lineWidth = 3;
+    g.circle(0, 0, 20);
+    g.stroke();
+
+    // Crisp white left-return arrow
+    g.strokeColor = hex('#ffffff');
+    g.lineWidth = 4.5;
+    g.moveTo(10, 0);
+    g.lineTo(-9, 0);
+    g.moveTo(-2, 8);
+    g.lineTo(-10, 0);
+    g.lineTo(-2, -8);
+    g.stroke();
+    return g;
+}
+
+export type DailyBadgeState = 'none' | 'dot' | 'resume' | 'done';
+
+/**
+ * Draw the status badge on the Daily mode-switch button:
+ * - dot: red alert dot (available)
+ * - resume: amber play badge (in-progress today)
+ * - done: emerald check badge (cleared today)
+ */
+export function drawDailyBadge(node: Node, state: DailyBadgeState): void {
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    g.clear();
+    if (state === 'none') {
+        node.active = false;
+        return;
+    }
+    node.active = true;
+    g.lineJoin = Graphics.LineJoin.ROUND;
+    g.lineCap = Graphics.LineCap.ROUND;
+
+    if (state === 'dot') {
+        drawCirclePanel(node, 11, '#ff5238', '#ffffff', 3);
+        return;
+    }
+    if (state === 'resume') {
+        drawCirclePanel(node, 13, '#f59e0b', '#ffffff', 3);
+        g.fillColor = hex('#ffffff');
+        g.moveTo(-3.5, 5.5);
+        g.lineTo(5.5, 0);
+        g.lineTo(-3.5, -5.5);
+        g.close();
+        g.fill();
+        return;
+    }
+    // done
+    drawCirclePanel(node, 13, '#38b263', '#ffffff', 3);
+    g.strokeColor = hex('#ffffff');
+    g.lineWidth = 3.2;
+    g.moveTo(-5.5, 0);
+    g.lineTo(-1.2, -4.5);
+    g.lineTo(6, 4.5);
+    g.stroke();
+}

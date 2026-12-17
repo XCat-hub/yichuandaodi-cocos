@@ -69,3 +69,18 @@
 ### 验证
 
 - 本机 Node 版本过低（缺 `module.registerHooks`），未能运行 `npm test`。
+
+## 2026-12-16 每日挑战改为工具栏模式切换
+
+### 改动
+
+- `GameApp.ts`：工具栏「选关」按钮改为「每日 / 主线」模式切换（`ModeSwitchBtn`），带手绘日历图标与主线返回图标；每日与主线互相切换时暂存各自进度并提示（`tipDailySaved` / `tipCampaignSaved`）；每日模式点顶栏关卡胶囊改为打开每日概览弹窗（日期、机制标签、三星、连胜/累计、继续或返回主线）。
+- 每日入口不再放选关面板里，选关面板移除每日横幅，整体重排（标题 362、章节页签 228、格子起始 48 等）；底部按钮改为引导冲三星 / 全清重玩（`pickerChaseThreeStar`、`pickerAllPerfect`）；关卡格会识别当前关的进行中存档也显示「继续」。
+- `SaveManager.ts`：新增 `lastMode`，用于启动时若上次在每日且今日有进度则直接续玩今日挑战；`hasDailyResume` / `shouldResumeDailyOnLaunch`，通关或离开后清理。
+- `AppConfig.ts`：新增 `DAILY_BADGE_UNLOCK_LEVEL = 5`，主线解锁到第 6 关（或做过每日）后才在按钮上显示每日红点；徽章状态区分 unset/dot/resume/done。
+- `DrawHelper.ts`：新增 `drawDailyIcon`、`drawMainlineIcon`、`drawDailyBadge`。
+- `I18n.ts` / `tools/test.mjs`：新增模式切换与每日概览文案，移除面板内每日文案；补充对应断言。
+
+### 验证
+
+- 本机 Node 版本过低（缺 `module.registerHooks`），未能运行 `npm test`。

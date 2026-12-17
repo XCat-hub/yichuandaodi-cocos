@@ -1,6 +1,5 @@
-import { Graphics, Label, Node } from 'cc';
+import { Graphics, Node } from 'cc';
 import { CAMPAIGN } from '../core/Campaign';
-import { getDailyChallenge } from '../core/DailyChallenge';
 import { boardFeatures } from '../core/GameEngine';
 import { getStrings } from '../core/I18n';
 import type { Lang } from '../core/I18n';
@@ -12,12 +11,11 @@ import {
     getLevelStars,
     getTotalStars,
 } from '../core/LevelManager';
-import type { DailyStats, SaveData } from '../core/SaveManager';
+import type { SaveData } from '../core/SaveManager';
 import type { AssetLoader } from './AssetLoader';
 import {
     createLabel,
     createSprite,
-    createStarRow,
     createUINode,
     drawActionButton,
     drawCirclePanel,
@@ -33,14 +31,11 @@ export interface LevelPickerOptions {
     assets: AssetLoader;
     save: SaveData;
     lang: Lang;
-    todayKey: string;
-    dailyStats: DailyStats;
     chapter: number;
     isPlayingDaily: boolean;
     upgraded: boolean;
     bindPress: (node: Node, action: () => void) => void;
     selectLevel: (level: number) => void;
-    selectDaily: () => void;
     selectChapter: (chapter: number) => void;
     close: () => void;
 }
@@ -51,14 +46,11 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         assets,
         save,
         lang,
-        todayKey,
-        dailyStats,
         chapter,
         isPlayingDaily,
         upgraded,
         bindPress,
         selectLevel,
-        selectDaily,
         selectChapter,
         close,
     } = opts;
@@ -66,9 +58,9 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
     const t = getStrings(lang);
 
     // Header
-    createSprite('Skewer', card, assets.get('skewer'), 96, 96, -284, 434);
-    createLabel('Title', card, { text: t.pickerTitle, size: 44, w: 420, y: 434, shrink: true });
-    const dismiss = createUINode('Close', card, 86, 86, 284, 434);
+    createSprite('Skewer', card, assets.get('skewer'), 96, 96, -284, 362);
+    createLabel('Title', card, { text: t.pickerTitle, size: 44, w: 420, y: 362, shrink: true });
+    const dismiss = createUINode('Close', card, 86, 86, 284, 362);
     drawCirclePanel(dismiss, 36, '#fff2cf', '#d7874a', 4, '#bd7341', 5);
     createLabel('Cross', dismiss, { text: '×', size: 48, w: 72, y: 2 });
     bindPress(dismiss, close);
@@ -82,87 +74,10 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         size: 26,
         w: 660,
         h: 40,
-        y: 374,
+        y: 300,
         color: '#934e25',
         shrink: true,
     });
-
-    // Daily Challenge banner card
-    const dailyDone = dailyStats.todayRecord !== null;
-    const dailyCard = createUINode('DailyBanner', card, 668, 112, 0, 284);
-    drawPanel(dailyCard, {
-        w: 668,
-        h: 112,
-        r: 30,
-        fill: dailyDone ? '#ddf7e4' : '#fff3cd',
-        border: isPlayingDaily ? '#d0442c' : dailyDone ? '#48a472' : '#df9436',
-        borderWidth: isPlayingDaily ? 5 : 4,
-        bottomShadow: isPlayingDaily ? '#b63e2a' : dailyDone ? '#3a865c' : '#c67d2a',
-        bottomShadowH: 6,
-        insetBottom: dailyDone ? '#c2efd0' : '#ffe39c',
-        insetBottomH: 6,
-    });
-
-    const dailyInfo = getDailyChallenge(todayKey);
-    const dailyFeat = boardFeatures(dailyInfo.board);
-    const dailyTags: string[] = [];
-    if (dailyFeat.hasWild) dailyTags.push(t.tagWild);
-    if (dailyFeat.isShaped) dailyTags.push(t.tagShaped);
-    if (dailyFeat.hasObstacle) dailyTags.push(t.tagObstacle);
-    const dailyTagSuffix = dailyTags.length ? `  [${dailyTags.join('·')}]` : '';
-
-    createLabel('DailyTitle', dailyCard, {
-        text: t.pickerDailyTitle(todayKey) + (dailyDone ? '' : dailyTagSuffix),
-        size: 27,
-        color: dailyDone ? '#1f5e3f' : '#7a3c16',
-        w: dailyDone ? 350 : 476,
-        h: 40,
-        x: dailyDone ? -136 : -74,
-        y: 22,
-        align: Label.HorizontalAlign.LEFT,
-        shrink: true,
-    });
-
-    const dailySubText = dailyDone
-        ? t.pickerDailySubDone(dailyStats.todayRecord!.bestMoves, dailyStats.streak, dailyStats.completedCount)
-        : t.pickerDailySubOpen(dailyStats.streak, dailyStats.completedCount);
-    createLabel('DailySub', dailyCard, {
-        text: dailySubText,
-        size: 22,
-        color: dailyDone ? '#2f6d4d' : '#9b5826',
-        bold: false,
-        w: 476,
-        h: 34,
-        x: -74,
-        y: -22,
-        align: Label.HorizontalAlign.LEFT,
-        shrink: true,
-    });
-
-    if (dailyDone) {
-        createStarRow(dailyCard, dailyStats.todayRecord!.stars, 14, 32, 108, 22);
-    }
-
-    const dailyBtn = createUINode('DailyPlayBtn', dailyCard, 138, 66, 246, 0);
-    drawPanel(dailyBtn, {
-        w: 138,
-        h: 66,
-        r: 26,
-        fill: dailyDone ? '#45b566' : '#ff6546',
-        border: dailyDone ? '#2f8c4c' : '#cb4633',
-        borderWidth: 3,
-        bottomShadow: dailyDone ? '#287740' : '#b63e2a',
-        bottomShadowH: 5,
-    });
-    createLabel('DailyBtnText', dailyBtn, {
-        text: dailyDone ? t.pickerDailyReplay : t.pickerDailyPlay,
-        size: 25,
-        color: '#ffffff',
-        w: 124,
-        h: 42,
-        shrink: true,
-    });
-    bindPress(dailyCard, selectDaily);
 
     // Chapter tabs (1..CHAPTER_COUNT)
     const tabW = 86;
@@ -172,7 +87,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         const range = getChapterRange(ch);
         const active = ch === chapter;
         const chUnlocked = range.start <= unlockedLevel;
-        const tab = createUINode(`ChapterTab_${ch + 1}`, card, tabW, 52, tabStartX + ch * tabPitch, 184);
+        const tab = createUINode(`ChapterTab_${ch + 1}`, card, tabW, 52, tabStartX + ch * tabPitch, 228);
         drawPanel(tab, {
             w: tabW,
             h: 52,
@@ -204,7 +119,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         color: '#713621',
         w: 660,
         h: 40,
-        y: 124,
+        y: 166,
         shrink: true,
     });
 
@@ -214,7 +129,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         size: 25,
         w: 666,
         h: 40,
-        y: -294,
+        y: -246,
         color: '#934e25',
         shrink: true,
     }).label;
@@ -228,9 +143,10 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         const current = !isPlayingDaily && level === currentLevel;
         const locked = level > unlockedLevel;
         const best = save.bestMoves[level];
-        const paused = save.paused?.[level];
+        const hasActiveResume = level === currentLevel && !!save.resume && save.resume.history.length > 0;
+        const paused = Boolean(save.paused?.[level] || hasActiveResume);
         const x = (col - 2) * 136;
-        const y = 8 - row * 172;
+        const y = 48 - row * 172;
         const tile = createUINode(`Level_${level + 1}`, card, 126, 150, x, y);
         const border = locked ? '#e0d4bb' : current ? '#d0442c' : best ? '#51a676' : '#bc7022';
         const g = drawPanel(tile, {
@@ -315,15 +231,35 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         bindPress(tile, () => selectLevel(level));
     }
 
-    // Bottom Continue button
-    const latest = createUINode('Latest', card, 560, 96, 0, -394);
+    // Bottom Continue / Chase 3★ button
+    let targetLevel = unlockedLevel;
+    let ctaText = t.pickerContinue(unlockedLevel + 1);
+    if (cleared >= CAMPAIGN.length) {
+        let firstNonPerfect = -1;
+        for (let i = 0; i < CAMPAIGN.length; i++) {
+            const best = save.bestMoves[i];
+            if (!best || getLevelStars(i, best) < 3) {
+                firstNonPerfect = i;
+                break;
+            }
+        }
+        if (firstNonPerfect >= 0) {
+            targetLevel = firstNonPerfect;
+            ctaText = t.pickerChaseThreeStar(firstNonPerfect + 1);
+        } else {
+            targetLevel = CAMPAIGN.length - 1;
+            ctaText = t.pickerAllPerfect(maxStars, CAMPAIGN.length);
+        }
+    }
+
+    const latest = createUINode('Latest', card, 560, 96, 0, -336);
     drawActionButton(latest, 560, true);
     createLabel('Text', latest, {
-        text: t.pickerContinue(unlockedLevel + 1),
+        text: ctaText,
         size: 36,
         color: '#ffffff',
         w: 516,
         shrink: true,
     });
-    bindPress(latest, () => selectLevel(unlockedLevel));
+    bindPress(latest, () => selectLevel(targetLevel));
 }

@@ -18,6 +18,8 @@ export interface DailyStats {
     todayRecord: DailyRecord | null;
 }
 
+export type PlayMode = 'campaign' | 'daily';
+
 export interface SaveData {
     currentLevel: number;
     unlockedLevel: number;
@@ -28,6 +30,7 @@ export interface SaveData {
     language?: Lang;
     dailyRecords?: Record<string, DailyRecord>;
     dailyResume?: DailyResumeState | null;
+    lastMode?: PlayMode;
 }
 
 interface StoragePort {
@@ -120,6 +123,9 @@ function decode(data: Partial<SaveData>, sourceVersion: 'v5' | 'v4' | 'v3' | 'v2
     const dailyResume = validDailyResume(data.dailyResume);
     if (dailyResume && dailyResume.history.length > 0) {
         save.dailyResume = dailyResume;
+        if (data.lastMode === 'daily') {
+            save.lastMode = 'daily';
+        }
     }
 
     return save;
@@ -210,6 +216,15 @@ export class SaveManager {
         return GameSession.forDaily(dateKey, resume);
     }
 
+    hasDailyResume(dateKey: string): boolean {
+        const resume = validDailyResume(this.data.dailyResume, dateKey);
+        return !!resume && resume.history.length > 0;
+    }
+
+    shouldResumeDailyOnLaunch(todayKey: string): boolean {
+        return this.data.lastMode === 'daily' && this.hasDailyResume(todayKey);
+    }
+
     getDailyRecord(dateKey: string): DailyRecord | null {
         return this.data.dailyRecords?.[dateKey] ?? null;
     }
@@ -238,18 +253,24 @@ export class SaveManager {
                 if (this.data.dailyResume?.dateKey === dateKey) {
                     delete this.data.dailyResume;
                 }
+                delete this.data.lastMode;
             } else {
                 const cp = session.dailyCheckpoint();
                 if (cp && cp.history.length > 0) {
                     this.data.dailyResume = cp;
-                } else if (this.data.dailyResume?.dateKey === dateKey) {
-                    delete this.data.dailyResume;
+                    this.data.lastMode = 'daily';
+                } else {
+                    if (this.data.dailyResume?.dateKey === dateKey) {
+                        delete this.data.dailyResume;
+                    }
+                    delete this.data.lastMode;
                 }
             }
             this.flush();
             return;
         }
 
+        delete this.data.lastMode;
         const level = session.level;
         const won = session.status === 'won';
         // Keep only unfinished boards with moves. Resetting the active level discards its history.

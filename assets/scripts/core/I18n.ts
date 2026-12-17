@@ -27,7 +27,8 @@ export interface I18nStrings {
     skewer: string;
     feedbackNormal: string;
     feedbackStepsTarget: (steps: number, minSteps: number) => string;
-    btnLevels: string;
+    btnDaily: string;
+    btnMainline: string;
     btnUndo: string;
     btnReset: string;
     btnHint: string;
@@ -39,6 +40,9 @@ export interface I18nStrings {
     tipAdUnavailable: string;
     tipAdDismissed: string;
     tipBlocked: string;
+    tipDailyInfo: (dateKey: string, tags: string) => string;
+    tipCampaignSaved: string;
+    tipDailySaved: string;
     popCombo: (combo: number) => string;
     popThree: string;
     popWild: string;
@@ -76,10 +80,21 @@ export interface I18nStrings {
     privacyPolicy: string;
     privacyOptions: string;
 
+    // Daily overview dialog
+    dailyDialogTitle: (dateKey: string) => string;
+    dailyDialogClassic: string;
+    dailyDialogStatusDone: (best: number, minSteps: number) => string;
+    dailyDialogStatusPlaying: (steps: number, minSteps: number) => string;
+    dailyDialogStatusOpen: (minSteps: number) => string;
+    dailyDialogStats: (streak: number, completed: number) => string;
+    dailyDialogContinue: string;
+
     // Level picker
     pickerTitle: string;
     pickerHintUpgraded: (total: number) => string;
     pickerContinue: (level: number) => string;
+    pickerChaseThreeStar: (level: number) => string;
+    pickerAllPerfect: (stars: number, level: number) => string;
     pickerProgressStars: (cleared: number, total: number, earnedStars: number, maxStars: number) => string;
     pickerChapterHeader: (chapterNum: number, name: string, earned: number, max: number) => string;
     pickerLockedHint: (prev: number) => string;
@@ -88,11 +103,6 @@ export interface I18nStrings {
     pickerStatusOpen: string;
     pickerStatusWithBest: (status: string, best: number) => string;
     pickerBestShort: (best: number) => string;
-    pickerDailyTitle: (dateKey: string) => string;
-    pickerDailySubOpen: (streak: number, completed: number) => string;
-    pickerDailySubDone: (best: number, streak: number, completed: number) => string;
-    pickerDailyPlay: string;
-    pickerDailyReplay: string;
 
     // Debug UI
     debugComputing: string;
@@ -129,7 +139,8 @@ const EN: I18nStrings = {
     skewer: 'Skewer',
     feedbackNormal: 'Match 3 in a row to pop',
     feedbackStepsTarget: (steps, minSteps) => `Skewers: ${steps}  ·  3★ ≤ ${minSteps}`,
-    btnLevels: 'Levels',
+    btnDaily: 'Daily',
+    btnMainline: 'Main',
     btnUndo: 'Undo',
     btnReset: 'Reset',
     btnHint: 'Hint',
@@ -141,6 +152,9 @@ const EN: I18nStrings = {
     tipAdUnavailable: 'Video ad not ready yet, please try again shortly',
     tipAdDismissed: 'Watch the full video to claim your reward',
     tipBlocked: 'Blocked by a wood block',
+    tipDailyInfo: (dateKey, tags) => (tags ? `Daily · ${dateKey} · ${tags}` : `Daily Challenge · ${dateKey}`),
+    tipCampaignSaved: 'Campaign progress saved',
+    tipDailySaved: 'Daily progress saved',
     popCombo: (combo) => `${combo}x COMBO!`,
     popThree: 'POP +3',
     popWild: '★ WILD +3!',
@@ -185,9 +199,19 @@ const EN: I18nStrings = {
     privacyPolicy: 'Privacy Policy',
     privacyOptions: 'Privacy Settings',
 
+    dailyDialogTitle: (dateKey) => `Daily · ${dateKey}`,
+    dailyDialogClassic: 'Classic Tray',
+    dailyDialogStatusDone: (best, minSteps) => `Cleared · Best ${best} skewers (3★ ≤ ${minSteps})`,
+    dailyDialogStatusPlaying: (steps, minSteps) => `In progress · ${steps} used (3★ ≤ ${minSteps})`,
+    dailyDialogStatusOpen: (minSteps) => `Not cleared yet · 3★ ≤ ${minSteps} skewers`,
+    dailyDialogStats: (streak, completed) => `Streak: ${streak}d  ·  Total: ${completed}`,
+    dailyDialogContinue: 'Keep Playing',
+
     pickerTitle: 'Select Level',
     pickerHintUpgraded: (total) => `${total} levels: Wild Starfruit, Shaped Trays & Wood Blockers!`,
     pickerContinue: (level) => `Continue Level ${level}`,
+    pickerChaseThreeStar: (level) => `Chase 3★ · Level ${level}`,
+    pickerAllPerfect: (stars, level) => `All Clear ★ ${stars} · Replay Lv. ${level}`,
     pickerProgressStars: (cleared, total, earnedStars, maxStars) =>
         `Cleared ${cleared} / ${total}  ·  ★ ${earnedStars} / ${maxStars}`,
     pickerChapterHeader: (chapterNum, name, earned, max) => `Ch.${chapterNum} ${name}  ·  ★ ${earned} / ${max}`,
@@ -197,12 +221,6 @@ const EN: I18nStrings = {
     pickerStatusOpen: 'Play',
     pickerStatusWithBest: (status, best) => `${status} · ${best}`,
     pickerBestShort: (best) => `${best} moves`,
-    pickerDailyTitle: (dateKey) => `Daily Challenge · ${dateKey}`,
-    pickerDailySubOpen: (streak, completed) =>
-        completed > 0 ? `Streak ${streak}d  ·  ${completed} done` : 'A fresh puzzle every day',
-    pickerDailySubDone: (best, streak, completed) => `Cleared (${best})  ·  Streak ${streak}d  ·  Total ${completed}`,
-    pickerDailyPlay: 'Play',
-    pickerDailyReplay: 'Replay',
 
     debugComputing: 'Routes: computing...',
     debugCounting: 'Routes: counting...',
@@ -243,7 +261,8 @@ const ZH: I18nStrings = {
     skewer: '竹签',
     feedbackNormal: '连续 3 个相同就消除',
     feedbackStepsTarget: (steps, minSteps) => `已用 ${steps} 签  ·  三星 ≤ ${minSteps} 签`,
-    btnLevels: '选关',
+    btnDaily: '每日',
+    btnMainline: '主线',
     btnUndo: '撤销',
     btnReset: '重来',
     btnHint: '提示',
@@ -255,6 +274,9 @@ const ZH: I18nStrings = {
     tipAdUnavailable: '广告暂未就绪，请稍后再试',
     tipAdDismissed: '完整观看视频即可获得奖励',
     tipBlocked: '木块挡住了去路',
+    tipDailyInfo: (dateKey, tags) => (tags ? `今日挑战 · ${dateKey} · ${tags}` : `今日挑战 · ${dateKey}`),
+    tipCampaignSaved: '已暂存主线进度',
+    tipDailySaved: '已暂存今日进度',
     popCombo: (combo) => `${combo} 连消！`,
     popThree: '消除 +3',
     popWild: '★ 百搭 +3！',
@@ -299,9 +321,19 @@ const ZH: I18nStrings = {
     privacyPolicy: '隐私政策',
     privacyOptions: '隐私设置',
 
+    dailyDialogTitle: (dateKey) => `每日挑战 · ${dateKey}`,
+    dailyDialogClassic: '经典果盘',
+    dailyDialogStatusDone: (best, minSteps) => `今日已通关 · 最佳 ${best} 签（三星 ≤ ${minSteps} 签）`,
+    dailyDialogStatusPlaying: (steps, minSteps) => `进行中 · 已用 ${steps} 签（三星 ≤ ${minSteps} 签）`,
+    dailyDialogStatusOpen: (minSteps) => `今日尚未通关 · 三星 ≤ ${minSteps} 签`,
+    dailyDialogStats: (streak, completed) => `连胜 ${streak} 天  ·  累计通关 ${completed} 次`,
+    dailyDialogContinue: '继续挑战',
+
     pickerTitle: '选择关卡',
     pickerHintUpgraded: (total) => `新版 ${total} 关上线：新增万能星果、异形果盘与挡签木块！`,
     pickerContinue: (level) => `继续第 ${level} 关`,
+    pickerChaseThreeStar: (level) => `冲击第 ${level} 关三星`,
+    pickerAllPerfect: (stars, level) => `完美全三星 ★ ${stars} · 重玩第 ${level} 关`,
     pickerProgressStars: (cleared, total, earnedStars, maxStars) =>
         `已通关 ${cleared} / ${total}　·　★ ${earnedStars} / ${maxStars}`,
     pickerChapterHeader: (chapterNum, name, earned, max) => `第 ${chapterNum} 章 ${name}　·　★ ${earned} / ${max}`,
@@ -311,12 +343,6 @@ const ZH: I18nStrings = {
     pickerStatusOpen: '挑战',
     pickerStatusWithBest: (status, best) => `${status} · ${best}签`,
     pickerBestShort: (best) => `${best}签`,
-    pickerDailyTitle: (dateKey) => `每日挑战 · ${dateKey}`,
-    pickerDailySubOpen: (streak, completed) =>
-        completed > 0 ? `连胜 ${streak} 天 · 累计 ${completed} 次` : '每日精选一题',
-    pickerDailySubDone: (best, streak, completed) => `已通关 (${best}签)  ·  连胜 ${streak} 天  ·  累计 ${completed} 次`,
-    pickerDailyPlay: '去挑战',
-    pickerDailyReplay: '再挑战',
 
     debugComputing: '通关方式: 计算中...',
     debugCounting: '通关方式: 统计中...',
