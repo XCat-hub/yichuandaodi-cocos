@@ -583,7 +583,9 @@ const {
 // Verify bilingual I18n, SaveManager language persistence, and GameSession.rescue().
 {
     const { detectSystemLang, getStrings } = await import('../assets/scripts/core/I18n.ts');
-    const { CAMPAIGN, LEVEL_TIPS, LEVEL_TIPS_EN, getLevelTip } = await import('../assets/scripts/core/Campaign.ts');
+    const { CAMPAIGN, LEVEL_TIPS, LEVEL_TIPS_EN, ONBOARDING_TIPS, getLevelTip } = await import(
+        '../assets/scripts/core/Campaign.ts'
+    );
     assert.equal(detectSystemLang('en-US'), 'en');
     assert.equal(detectSystemLang('fr-FR'), 'en');
     assert.equal(detectSystemLang('zh-CN'), 'zh');
@@ -592,10 +594,13 @@ const {
     assert.equal(getStrings('zh').appName, '一串到底');
     assert.equal(LEVEL_TIPS.length, CAMPAIGN.length);
     assert.equal(LEVEL_TIPS_EN.length, CAMPAIGN.length);
-    for (let i = 0; i < CAMPAIGN.length; i++) {
-        assert.ok(getLevelTip(i, 'en').length > 0);
-        assert.ok(getLevelTip(i, 'zh').length > 0);
+    for (const idx of [0, 10, 20, 30]) {
+        assert.ok(ONBOARDING_TIPS[idx]);
+        assert.ok(getLevelTip(idx, 'en').length > 0);
+        assert.ok(getLevelTip(idx, 'zh').length > 0);
     }
+    assert.equal(getLevelTip(1, 'en'), '');
+    assert.equal(getLevelTip(1, 'zh'), '');
     assert.equal(engine.describeMove(0, 'en'), 'Row 1 →');
     assert.equal(engine.describeMove(14, 'en'), 'Col 3 ↓');
 

@@ -55,3 +55,17 @@
 ### 验证
 
 - 本机 Node v22.14.0 缺少 `module.registerHooks`（需 22.15+），`npm test` 无法运行，需在较新 Node 环境下复跑。
+
+## 2026-12-16 精简提示文案与选关面板布局
+
+### 改动
+
+- `Campaign.ts`：每关手写提示改为仅保留 4 个里程碑关卡的 `ONBOARDING_TIPS`（第 1、11、21、31 关：操作、星果、异形盘、木块），其余关卡提示为空。
+- `I18n.ts`：删除未再使用的文案项（`feedbackWarn`、`tipDefault`、`tipDaily`、`tipGuide`、`tipLevel1DeadEnd`、`tipHintShown`、`tipCombo`、`pickerHintNormal`、`pickerStarRule`、`pickerProgress`、`pickerStatusBest`），长文案整体压缩；`tipRescued`、`winMessage`、`winDailyMessage`、`pickerLockedHint` 等签名简化。
+- `GameApp.ts`：提示统一走 `setTip`/`showTransientTip`；删掉连消提示与失败后的连消残留；每日不再显示每日 tip；通关弹窗在未破纪录时不重复展示最佳成绩。
+- `LevelPicker.ts`：面板高度 1080 → 1000，所有元素整体上移收紧；移除三星规则图例，锁定提示改为点击锁格时才显示。
+- `tools/report.mjs` / `tools/test.mjs`：提示校验改为只校验 4 个里程碑关卡，其余关卡断言提示为空。
+
+### 验证
+
+- 本机 Node 版本过低（缺 `module.registerHooks`），未能运行 `npm test`。

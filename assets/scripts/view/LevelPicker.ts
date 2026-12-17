@@ -66,9 +66,9 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
     const t = getStrings(lang);
 
     // Header
-    createSprite('Skewer', card, assets.get('skewer'), 96, 96, -284, 474);
-    createLabel('Title', card, { text: t.pickerTitle, size: 44, w: 420, y: 474, shrink: true });
-    const dismiss = createUINode('Close', card, 86, 86, 284, 474);
+    createSprite('Skewer', card, assets.get('skewer'), 96, 96, -284, 434);
+    createLabel('Title', card, { text: t.pickerTitle, size: 44, w: 420, y: 434, shrink: true });
+    const dismiss = createUINode('Close', card, 86, 86, 284, 434);
     drawCirclePanel(dismiss, 36, '#fff2cf', '#d7874a', 4, '#bd7341', 5);
     createLabel('Cross', dismiss, { text: '×', size: 48, w: 72, y: 2 });
     bindPress(dismiss, close);
@@ -82,14 +82,14 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         size: 26,
         w: 660,
         h: 40,
-        y: 414,
+        y: 374,
         color: '#934e25',
         shrink: true,
     });
 
     // Daily Challenge banner card
     const dailyDone = dailyStats.todayRecord !== null;
-    const dailyCard = createUINode('DailyBanner', card, 668, 112, 0, 324);
+    const dailyCard = createUINode('DailyBanner', card, 668, 112, 0, 284);
     drawPanel(dailyCard, {
         w: 668,
         h: 112,
@@ -172,7 +172,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         const range = getChapterRange(ch);
         const active = ch === chapter;
         const chUnlocked = range.start <= unlockedLevel;
-        const tab = createUINode(`ChapterTab_${ch + 1}`, card, tabW, 52, tabStartX + ch * tabPitch, 224);
+        const tab = createUINode(`ChapterTab_${ch + 1}`, card, tabW, 52, tabStartX + ch * tabPitch, 184);
         drawPanel(tab, {
             w: tabW,
             h: 52,
@@ -204,17 +204,17 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         color: '#713621',
         w: 660,
         h: 40,
-        y: 164,
+        y: 124,
         shrink: true,
     });
 
-    // Hint label (referenced by locked tiles)
+    // Contextual hint label (empty by default; shown on save upgrade or when tapping a locked tile)
     const hint = createLabel('Hint', card, {
-        text: upgraded ? t.pickerHintUpgraded(CAMPAIGN.length) : t.pickerHintNormal,
+        text: upgraded ? t.pickerHintUpgraded(CAMPAIGN.length) : '',
         size: 25,
         w: 666,
         h: 40,
-        y: -326,
+        y: -294,
         color: '#934e25',
         shrink: true,
     }).label;
@@ -230,7 +230,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         const best = save.bestMoves[level];
         const paused = save.paused?.[level];
         const x = (col - 2) * 136;
-        const y = 48 - row * 172;
+        const y = 8 - row * 172;
         const tile = createUINode(`Level_${level + 1}`, card, 126, 150, x, y);
         const border = locked ? '#e0d4bb' : current ? '#d0442c' : best ? '#51a676' : '#bc7022';
         const g = drawPanel(tile, {
@@ -282,7 +282,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
             g.roundRect(-14, -27, 28, 19, 4);
             g.fill();
             bindPress(tile, () => {
-                hint.string = t.pickerLockedHint(level, level + 1);
+                hint.string = t.pickerLockedHint(level);
             });
             continue;
         }
@@ -315,20 +315,8 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         bindPress(tile, () => selectLevel(level));
     }
 
-    // Star rule legend
-    createLabel('StarRule', card, {
-        text: t.pickerStarRule,
-        size: 22,
-        color: '#a36434',
-        bold: false,
-        w: 666,
-        h: 36,
-        y: -264,
-        shrink: true,
-    });
-
     // Bottom Continue button
-    const latest = createUINode('Latest', card, 560, 96, 0, -436);
+    const latest = createUINode('Latest', card, 560, 96, 0, -394);
     drawActionButton(latest, 560, true);
     createLabel('Text', latest, {
         text: t.pickerContinue(unlockedLevel + 1),

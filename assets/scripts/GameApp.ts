@@ -198,6 +198,7 @@ export class GameApp extends Component {
     private dialogOpen = false;
     private helpDialogOpen = false;
     private backExitArmed = false;
+    private tipTimerToken = 0;
     private unsubNativeState: (() => void) | null = null;
 
     // Debug mode state (enabled in Cocos DEBUG builds or Android assembleDebug APKs)
@@ -317,7 +318,7 @@ export class GameApp extends Component {
             game.end();
         } else {
             this.backExitArmed = true;
-            this.tipLabel.string = this.t.backExitToast;
+            this.showTransientTip(this.t.backExitToast, 2.0);
             this.scheduleOnce(() => {
                 this.backExitArmed = false;
             }, 2.0);
@@ -339,10 +340,10 @@ export class GameApp extends Component {
         this.buildBoard();
         this.buildToolbar();
 
-        // Tip text (CSS y = 765)
+        // Contextual / transient tip text (CSS y = 766); hidden when idle.
         const tipPos = cssToCocos(210, 766);
         this.tipLabel = createLabel('TipLabel', this.gameContainer, {
-            text: this.t.tipDefault,
+            text: '',
             size: 28,
             color: '#326655',
             shrink: true,
@@ -352,6 +353,7 @@ export class GameApp extends Component {
             x: tipPos.x,
             y: tipPos.y,
         }).label;
+        this.tipLabel.node.active = false;
 
         if (this.debugMode) {
             this.buildDebugBar();
@@ -549,7 +551,7 @@ export class GameApp extends Component {
                     if (stopper >= 0) this.animateObstacleBonk(stopper);
                     this.audio.playBonk();
                     Platform.haptic('error');
-                    this.tipLabel.string = this.t.tipBlocked;
+                    this.showTransientTip(this.t.tipBlocked, 1.8);
                     return;
                 }
                 if (!arrowRef.disabled) {
@@ -1086,10 +1088,26 @@ export class GameApp extends Component {
         void this.showRewardedHint();
     }
 
+    private setTip(text: string): void {
+        this.tipTimerToken++;
+        this.tipLabel.string = text;
+        this.tipLabel.node.active = text.length > 0;
+    }
+
+    private showTransientTip(text: string, duration = 2.2): void {
+        this.setTip(text);
+        const token = this.tipTimerToken;
+        this.scheduleOnce(() => {
+            if (this.isValid && token === this.tipTimerToken) {
+                this.setTip('');
+            }
+        }, duration);
+    }
+
     private async showRewardedHint(): Promise<void> {
         this.adShowing = true;
         this.renderAll();
-        this.tipLabel.string = this.t.tipAdLoading;
+        this.setTip(this.t.tipAdLoading);
         const outcome = await Platform.showRewardedAd('hint');
         if (!this.isValid) return;
         this.adShowing = false;
@@ -1098,10 +1116,10 @@ export class GameApp extends Component {
         if (outcome === 'rewarded') {
             this.revealHint(true);
         } else if (outcome === 'dismissed') {
-            this.tipLabel.string = this.t.tipAdDismissed;
+            this.showTransientTip(this.t.tipAdDismissed, 2.5);
             Platform.haptic('error');
         } else {
-            this.tipLabel.string = this.t.tipAdUnavailable;
+            this.showTransientTip(this.t.tipAdUnavailable, 2.5);
             Platform.haptic('error');
         }
     }
@@ -1111,7 +1129,7 @@ export class GameApp extends Component {
         if (directMove >= 0) {
             this.guide = directMove;
             this.highlightMove(this.guide);
-            this.tipLabel.string = this.t.tipHintShown(describeMove(this.guide, this.lang));
+            this.setTip('');
             this.audio.playHint();
             Platform.haptic('light');
             Platform.logEvent('hint_used', {
@@ -1131,7 +1149,7 @@ export class GameApp extends Component {
                 this.guide = rescued.nextMove;
                 this.renderAll();
                 this.highlightMove(this.guide);
-                this.tipLabel.string = this.t.tipRescued(describeMove(this.guide, this.lang));
+                this.showTransientTip(this.t.tipRescued, 2.4);
                 this.audio.playHint();
                 Platform.haptic('success');
                 Platform.logEvent('hint_used', {
@@ -1147,7 +1165,7 @@ export class GameApp extends Component {
 
         this.guide = -1;
         this.highlightMove(-1);
-        this.tipLabel.string = this.t.tipHintDeadEnd;
+        this.showTransientTip(this.t.tipHintDeadEnd, 2.8);
         Platform.haptic('error');
     }
 
@@ -1155,7 +1173,7 @@ export class GameApp extends Component {
         if (this.busy || this.adShowing || this.autoPlaying) return;
         this.adShowing = true;
         this.renderAll();
-        this.tipLabel.string = this.t.tipAdLoading;
+        this.setTip(this.t.tipAdLoading);
         const outcome = await Platform.showRewardedAd('rescue');
         if (!this.isValid) return;
         this.adShowing = false;
@@ -1167,7 +1185,7 @@ export class GameApp extends Component {
                 this.guide = rescued.nextMove;
                 this.renderAll();
                 this.highlightMove(this.guide);
-                this.tipLabel.string = this.t.tipRescued(describeMove(this.guide, this.lang));
+                this.showTransientTip(this.t.tipRescued, 2.4);
                 this.audio.playHint();
                 Platform.haptic('success');
                 Platform.logEvent('rescue_used', {
@@ -1181,9 +1199,9 @@ export class GameApp extends Component {
 
         this.renderAll();
         if (outcome === 'dismissed') {
-            this.tipLabel.string = this.t.tipAdDismissed;
+            this.showTransientTip(this.t.tipAdDismissed, 2.5);
         } else {
-            this.tipLabel.string = this.t.tipAdUnavailable;
+            this.showTransientTip(this.t.tipAdUnavailable, 2.5);
         }
         Platform.haptic('error');
         if (this.session.status === 'lost') {
@@ -1255,26 +1273,19 @@ export class GameApp extends Component {
         this.dailyDotBadge.active = !todayDone && !this.session.isDaily;
 
         const minSteps = this.currentMinSteps();
-        if (this.stack.length >= 5) {
-            this.feedbackLabel.string = this.t.feedbackWarn;
-        } else if (this.session.steps > 0 || this.session.isDaily) {
-            this.feedbackLabel.string = this.t.feedbackStepsTarget(this.session.steps, minSteps);
-        } else {
+        if (!this.session.isDaily && this.level === 0 && this.session.steps === 0) {
             this.feedbackLabel.string = this.t.feedbackNormal;
+        } else {
+            this.feedbackLabel.string = this.t.feedbackStepsTarget(this.session.steps, minSteps);
         }
         if (!this.autoPlaying && !this.adShowing) {
-            this.tipLabel.string = this.t.tipDefault;
-            if (this.session.isDaily) {
-                if (!this.session.steps) {
-                    this.tipLabel.string = this.t.tipDaily(this.session.dailyDateKey!, minSteps);
-                }
-            } else if (!this.session.steps) {
-                this.tipLabel.string = getLevelTip(this.level, this.lang);
-            } else if (this.guide >= 0) {
-                this.tipLabel.string = this.t.tipGuide(describeMove(this.guide, this.lang));
-            } else if (this.level === 0 && !this.busy && this.session.status === 'playing') {
-                this.tipLabel.string = this.t.tipLevel1DeadEnd;
+            let tip = '';
+            if (!this.session.isDaily && this.session.steps === 0) {
+                tip = getLevelTip(this.level, this.lang);
+            } else if (!this.session.isDaily && this.level === 0 && this.guide < 0 && !this.busy && this.session.status === 'playing') {
+                tip = this.t.tipHintDeadEnd;
             }
+            this.setTip(tip);
         }
         this.highlightMove(this.guide);
         if (this.debugMode) this.updateDebugBar();
@@ -1443,10 +1454,10 @@ export class GameApp extends Component {
             if (!this.isValid) return;
         }
 
-        this.finishMove(combo);
+        this.finishMove();
     }
 
-    private finishMove(combo: number): void {
+    private finishMove(): void {
         this.busy = false;
         if (!this.autoPlaying) {
             this.updateGuide();
@@ -1488,7 +1499,7 @@ export class GameApp extends Component {
                 });
                 this.showWinDialog({
                     title: this.t.winDailyTitle,
-                    message: this.t.winDailyMessage(dateKey, this.session.steps, best, stats.streak, stats.completedCount),
+                    message: this.t.winDailyMessage(this.session.steps, best, stats.streak, stats.completedCount),
                     stars,
                     minSteps,
                     buttons: [
@@ -1518,7 +1529,7 @@ export class GameApp extends Component {
                       };
                 this.showWinDialog({
                     title: last ? this.t.winTitleLast : this.t.winTitle,
-                    message: this.t.winMessage(this.level + 1, this.session.steps, best, this.session.totalFruits),
+                    message: this.t.winMessage(this.level + 1, this.session.steps, best),
                     stars,
                     minSteps,
                     buttons: [
@@ -1526,10 +1537,6 @@ export class GameApp extends Component {
                         primaryBtn,
                     ],
                 });
-            }
-        } else if (!this.autoPlaying) {
-            if (combo > 1 && (this.session.isDaily || this.level >= 3)) {
-                this.tipLabel.string = this.t.tipCombo(combo, 3 * combo);
             }
         }
     }
@@ -1771,12 +1778,12 @@ export class GameApp extends Component {
                 if (stopper >= 0) this.animateObstacleBonk(stopper);
                 this.audio.playBonk();
                 Platform.haptic('error');
-                this.tipLabel.string = this.t.tipBlocked;
+                this.showTransientTip(this.t.tipBlocked, 1.8);
             } else {
                 this.playMove(m);
             }
-        } else {
-            this.tipLabel.string = this.t.tipSwipeHint;
+        } else if (!this.session.isDaily && this.level < 3) {
+            this.showTransientTip(this.t.tipSwipeHint, 2.0);
         }
     }
 
@@ -1942,7 +1949,7 @@ export class GameApp extends Component {
             this.pickerChapter = getChapterIndex(refLevel);
         }
         const todayKey = getTodayDateKey();
-        this.prepareDialog(744, 1080, 56);
+        this.prepareDialog(744, 1000, 56);
         buildLevelPicker({
             card: this.dialogCard,
             assets: this.assets,
@@ -2804,11 +2811,13 @@ export class GameApp extends Component {
                 this.autoPlayStep = i + 1;
                 this.updateDebugBar();
                 this.highlightMove(move);
-                this.tipLabel.string = this.t.debugRunningTip(
-                    this.autoPlayLabel,
-                    i + 1,
-                    moves.length,
-                    describeMove(move, this.lang),
+                this.setTip(
+                    this.t.debugRunningTip(
+                        this.autoPlayLabel,
+                        i + 1,
+                        moves.length,
+                        describeMove(move, this.lang),
+                    ),
                 );
                 await this.waitSec(0.22);
                 if (!this.isValid || !this.autoPlaying || token !== this.autoPlayToken) return;
