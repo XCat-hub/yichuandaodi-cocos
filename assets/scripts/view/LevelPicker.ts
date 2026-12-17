@@ -32,7 +32,6 @@ export interface LevelPickerOptions {
     save: SaveData;
     lang: Lang;
     chapter: number;
-    isPlayingDaily: boolean;
     upgraded: boolean;
     bindPress: (node: Node, action: () => void) => void;
     selectLevel: (level: number) => void;
@@ -47,7 +46,6 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         save,
         lang,
         chapter,
-        isPlayingDaily,
         upgraded,
         bindPress,
         selectLevel,
@@ -140,7 +138,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         const localIdx = level - start;
         const col = localIdx % COLUMNS;
         const row = Math.floor(localIdx / COLUMNS);
-        const current = !isPlayingDaily && level === currentLevel;
+        const current = level === currentLevel;
         const locked = level > unlockedLevel;
         const best = save.bestMoves[level];
         const hasActiveResume = level === currentLevel && !!save.resume && save.resume.history.length > 0;
@@ -173,7 +171,6 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         // Subtle mechanic indicator pips in top-right corner of tile
         const feat = boardFeatures(CAMPAIGN[level]);
         const pipColors: string[] = [];
-        if (feat.hasWild) pipColors.push('#f59e0b');     // Gold: Wild Starfruit
         if (feat.isShaped) pipColors.push('#14b8a6');    // Teal: Shaped Tray
         if (feat.hasObstacle) pipColors.push('#8b4513'); // Wood: Wooden Blocker
         if (pipColors.length > 0) {

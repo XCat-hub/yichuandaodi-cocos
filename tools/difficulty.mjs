@@ -6,7 +6,7 @@ const { simulateMove, TOTAL_MOVES, MAX_STACK, validateBoard, boardFeatures } = e
 // Count directional choices separately even if two reach the same state.
 export function analyze(board, maxStates = Infinity) {
     if (!validateBoard(board)) {
-        throw Error('Invalid board layout or fruit/wild parity');
+        throw Error('Invalid board layout or fruit parity');
     }
     const memo = new Map();
     const openings = [];

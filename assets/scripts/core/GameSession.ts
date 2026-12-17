@@ -1,16 +1,10 @@
 import { MAX_STACK, remainingCount, simulateMove, TOTAL_MOVES } from './GameEngine';
 import type { Pickup, Position } from './GameEngine';
-import { getDailyChallenge, isValidDateKey } from './DailyChallenge';
 import { getLevelBoard } from './LevelManager';
 import { solveBoard } from './LevelSolver';
 
 export interface ResumeState extends Position {
     level: number;
-    history: Position[];
-}
-
-export interface DailyResumeState extends Position {
-    dateKey: string;
     history: Position[];
 }
 
@@ -60,31 +54,17 @@ export function validResume(value: unknown, level: number): ResumeState | null {
     return validBoardResume(r, getLevelBoard(level));
 }
 
-/** Validate a daily challenge resume snapshot against that calendar date's board. */
-export function validDailyResume(value: unknown, expectedDateKey?: string): DailyResumeState | null {
-    const r = value as DailyResumeState;
-    if (!r || !isValidDateKey(r.dateKey)) return null;
-    if (expectedDateKey !== undefined && r.dateKey !== expectedDateKey) return null;
-    return validBoardResume(r, getDailyChallenge(r.dateKey).board);
-}
-
 /** The view animates a committed move, never a partially saved position. */
 export class GameSession {
     readonly level: number;
-    readonly dailyDateKey: string | null;
     readonly initialBoard: string;
     readonly totalFruits: number;
     private history: Position[];
     private current: Position;
 
-    constructor(
-        level: number,
-        resume?: ResumeState | DailyResumeState | null,
-        dailyOptions?: { dateKey: string; board: string },
-    ) {
+    constructor(level: number, resume?: ResumeState | null, boardOverride?: string) {
         this.level = level;
-        this.dailyDateKey = dailyOptions ? dailyOptions.dateKey : null;
-        this.initialBoard = dailyOptions ? dailyOptions.board : getLevelBoard(level);
+        this.initialBoard = boardOverride ?? getLevelBoard(level);
         this.totalFruits = remainingCount(this.initialBoard);
         this.history = resume ? resume.history.slice() : [];
         this.current = {
@@ -93,12 +73,6 @@ export class GameSession {
         };
     }
 
-    static forDaily(dateKey: string, resume?: DailyResumeState | null): GameSession {
-        const info = getDailyChallenge(dateKey);
-        return new GameSession(-1, resume ?? null, { dateKey: info.dateKey, board: info.board });
-    }
-
-    get isDaily(): boolean { return this.dailyDateKey !== null; }
     get position(): Readonly<Position> { return this.current; }
     get steps(): number { return this.history.length; }
     get status() { return outcome(this.current); }
@@ -155,16 +129,9 @@ export class GameSession {
     }
 
     checkpoint(): ResumeState | null {
-        if (this.isDaily || this.status === 'won') return null;
+        if (this.status === 'won') return null;
         const count = this.steps - (this.status === 'lost' ? 1 : 0);
         const position = this.history[count] || this.current;
         return { level: this.level, ...position, history: this.history.slice(0, count) };
-    }
-
-    dailyCheckpoint(): DailyResumeState | null {
-        if (!this.isDaily || this.status === 'won') return null;
-        const count = this.steps - (this.status === 'lost' ? 1 : 0);
-        const position = this.history[count] || this.current;
-        return { dateKey: this.dailyDateKey!, ...position, history: this.history.slice(0, count) };
     }
 }

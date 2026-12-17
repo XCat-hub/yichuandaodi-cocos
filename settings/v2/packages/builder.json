@@ -1,3 +1,24 @@
 {
-  "__version__": "1.3.9"
+  "__version__": "1.3.9",
+  "splash-setting": {
+    "displayRatio": 1,
+    "totalTime": 1200,
+    "logo": {
+      "type": "none",
+      "image": ""
+    },
+    "background": {
+      "type": "custom",
+      "color": {
+        "x": 0.8588235294117647,
+        "y": 0.9647058823529412,
+        "z": 0.8745098039215686,
+        "w": 1
+      },
+      "image": "project://settings/splash_bg.png"
+    },
+    "watermarkLocation": "default",
+    "autoFit": true
+  },
+  "hasSetSplash": true
 }

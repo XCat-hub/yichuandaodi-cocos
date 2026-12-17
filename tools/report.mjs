@@ -11,7 +11,6 @@ const {
     LEVEL_TIPS,
     LEVEL_TIPS_EN,
 } = await import('../assets/scripts/core/Campaign.ts');
-const { DAILY_POOL } = await import('../assets/scripts/core/DailyChallenge.ts');
 const { getLevelBoard } = await import('../assets/scripts/core/LevelManager.ts');
 const { GameSession, validResume } = await import('../assets/scripts/core/GameSession.ts');
 
@@ -29,7 +28,7 @@ if (check) {
     assert.equal(LEVEL_MIN_STEPS.length, CAMPAIGN.length);
     assert.equal(LEVEL_TIPS.length, CAMPAIGN.length);
     assert.equal(LEVEL_TIPS_EN.length, CAMPAIGN.length);
-    for (const idx of [0, 10, 20, 30]) {
+    for (const idx of [0, 20, 30]) {
         assert.ok(LEVEL_TIPS[idx].length > 0);
         assert.ok(LEVEL_TIPS_EN[idx].length > 0);
     }
@@ -98,13 +97,14 @@ for (const level of selection) {
     if (level === CAMPAIGN.length) {
         assert.ok(r.turns >= 6 && r.min >= 10 && r.blanks >= 2);
         assert.ok(
-            r.features.hasWild && r.features.isShaped && r.features.hasObstacle,
-            'Expected finale level 70 to combine wild starfruit, shaped tray, and wooden blockers',
+            r.features.isShaped && r.features.hasObstacle,
+            'Expected finale level 70 to combine shaped tray and wooden blockers',
         );
     }
-    if (chapter === 1) assert.ok(r.features.hasWild, 'Expected wild starfruit in Chapter 2 at level ' + level);
     if (chapter === 2) assert.ok(r.features.isShaped, 'Expected shaped tray in Chapter 3 at level ' + level);
     if (chapter === 3) assert.ok(r.features.hasObstacle, 'Expected wooden blocker in Chapter 4 at level ' + level);
+    if (chapter === 4) assert.ok(r.features.isShaped && !r.features.hasObstacle, 'Expected shaped tray in Chapter 5 at level ' + level);
+    if (chapter >= 5) assert.ok(r.features.isShaped && r.features.hasObstacle, 'Expected shaped tray and wooden blocker at level ' + level);
 
     const game = new GameSession(idx);
     while (game.status === 'playing') {
@@ -119,37 +119,7 @@ for (const level of selection) {
 }
 
 if (check) {
-    // Verify the Daily Challenge pool is distinct, disjoint from campaign, exact on minSteps, and hint-solvable.
-    assert.ok(DAILY_POOL.length >= 60, 'Expected at least 60 daily challenge boards');
-    const campaignSet = new Set(CAMPAIGN);
-    const dailySet = new Set();
-    for (let i = 0; i < DAILY_POOL.length; i++) {
-        const entry = DAILY_POOL[i];
-        assert.ok(!campaignSet.has(entry.board), `Daily board #${i + 1} duplicates a campaign board`);
-        assert.ok(!dailySet.has(entry.board), `Duplicate daily board #${i + 1}`);
-        dailySet.add(entry.board);
-        const r = analyze(entry.board);
-        assert.ok(Number.isFinite(r.score), `Unsolvable daily board #${i + 1}`);
-        assert.equal(r.min, entry.minSteps, `Mismatched minSteps on daily board #${i + 1}`);
-        assert.ok(r.openings.length >= 2, `Too few openings on daily board #${i + 1}`);
-        const game = new GameSession(-1, null, { dateKey: '2026-01-01', board: entry.board });
-        while (game.status === 'playing') {
-            assert.ok(game.play(game.hint()), `Broken hint on daily board #${i + 1}`);
-            assert.ok(game.steps <= 18);
-        }
-        assert.equal(game.status, 'won');
-    }
-
-    const dailyFeatures = DAILY_POOL.map(d => engine.boardFeatures(d.board));
-    assert.ok(dailyFeatures.some(f => f.hasWild), 'Expected wild starfruit boards in daily pool');
-    assert.ok(dailyFeatures.some(f => f.isShaped), 'Expected shaped tray boards in daily pool');
-    assert.ok(dailyFeatures.some(f => f.hasObstacle), 'Expected wooden blocker boards in daily pool');
-    assert.ok(
-        dailyFeatures.some(f => f.hasWild && f.isShaped && f.hasObstacle),
-        'Expected combined special boards in daily pool',
-    );
-
     console.error(
-        `Verified ${selection.length} campaign levels (${CHAPTER_COUNT} chapters, intra-chapter gap ${minIntraGap.toFixed(4)}..${maxIntraGap.toFixed(4)}) and ${DAILY_POOL.length} daily boards.`,
+        `Verified ${selection.length} campaign levels (${CHAPTER_COUNT} chapters, intra-chapter gap ${minIntraGap.toFixed(4)}..${maxIntraGap.toFixed(4)}).`,
     );
 }

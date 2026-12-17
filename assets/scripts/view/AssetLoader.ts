@@ -1,8 +1,8 @@
 import { ImageAsset, resources, SpriteFrame, Texture2D } from 'cc';
 
 const EXPECTED_TEXTURES = [
-    'S', 'O', 'P', 'B', 'G', 'W',
-    'S_skewered', 'O_skewered', 'P_skewered', 'B_skewered', 'G_skewered', 'W_skewered',
+    'S', 'O', 'P', 'B', 'G',
+    'S_skewered', 'O_skewered', 'P_skewered', 'B_skewered', 'G_skewered',
     'obstacle',
     'leaf', 'spark', 'logo', 'logo_en', 'dot', 'skewer', 'tray', 'blossom', 'icon_grid',
     'icon_help', 'icon_sound_on', 'icon_sound_off',

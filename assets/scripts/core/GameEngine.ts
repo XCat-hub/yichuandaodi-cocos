@@ -1,15 +1,12 @@
 import type { Lang } from './I18n';
 
-export type NormalFruitCode = 'S' | 'O' | 'P' | 'B' | 'G';
-export type FruitCode = NormalFruitCode | 'W';
+export type FruitCode = 'S' | 'O' | 'P' | 'B' | 'G';
 
-export const WILD_FRUIT = 'W' as const;
 export const EMPTY_CELL = '.' as const;
 export const VOID_CELL = '_' as const;
 export const OBSTACLE_CELL = '#' as const;
 
-export const NORMAL_FRUIT_CODES: readonly NormalFruitCode[] = ['S', 'O', 'P', 'B', 'G'];
-export const FRUIT_CODES: readonly FruitCode[] = ['S', 'O', 'P', 'B', 'G', 'W'];
+export const FRUIT_CODES: readonly FruitCode[] = ['S', 'O', 'P', 'B', 'G'];
 
 export const FRUIT_NAMES: Record<FruitCode, string> = {
     P: '梨',
@@ -17,7 +14,6 @@ export const FRUIT_NAMES: Record<FruitCode, string> = {
     G: '葡萄',
     O: '橙子',
     S: '草莓',
-    W: '星果',
 };
 
 export const MAX_STACK = 7;
@@ -25,16 +21,8 @@ export const BOARD_SIZE = 6;
 export const TOTAL_CELLS = 36;
 export const TOTAL_MOVES = 24;
 
-export function isNormalFruit(ch: string): ch is NormalFruitCode {
-    return ch === 'S' || ch === 'O' || ch === 'P' || ch === 'B' || ch === 'G';
-}
-
-export function isWildFruit(ch: string): boolean {
-    return ch === WILD_FRUIT;
-}
-
 export function isFruitCell(ch: string): ch is FruitCode {
-    return isNormalFruit(ch) || ch === WILD_FRUIT;
+    return ch === 'S' || ch === 'O' || ch === 'P' || ch === 'B' || ch === 'G';
 }
 
 export function isVoidCell(ch: string): boolean {
@@ -47,25 +35,19 @@ export function isObstacleCell(ch: string): boolean {
 
 export interface BoardFeatures {
     totalFruits: number;
-    wildCount: number;
     obstacleCount: number;
     voidCount: number;
-    hasWild: boolean;
     hasObstacle: boolean;
     isShaped: boolean;
 }
 
 export function boardFeatures(board: string): BoardFeatures {
     let totalFruits = 0;
-    let wildCount = 0;
     let obstacleCount = 0;
     let voidCount = 0;
     for (let i = 0; i < board.length; i++) {
         const ch = board[i];
-        if (ch === WILD_FRUIT) {
-            totalFruits++;
-            wildCount++;
-        } else if (isNormalFruit(ch)) {
+        if (isFruitCell(ch)) {
             totalFruits++;
         } else if (ch === OBSTACLE_CELL) {
             obstacleCount++;
@@ -75,10 +57,8 @@ export function boardFeatures(board: string): BoardFeatures {
     }
     return {
         totalFruits,
-        wildCount,
         obstacleCount,
         voidCount,
-        hasWild: wildCount > 0,
         hasObstacle: obstacleCount > 0,
         isShaped: voidCount > 0,
     };
@@ -86,34 +66,27 @@ export function boardFeatures(board: string): BoardFeatures {
 
 /**
  * Validate an initial board string:
- * - Length 36 with only valid cell symbols (fruits, wild 'W', void '_', obstacle '#').
- * - Total fruit count > 0 and divisible by 3.
- * - Wild count is sufficient to round every normal color up to a multiple of 3 (with leftover wilds div by 3).
+ * - Length 36 with only valid cell symbols (fruits S/O/P/B/G, void '_', obstacle '#').
+ * - Total fruit count > 0 and every fruit color appears a multiple of 3 times.
  */
 export function validateBoard(board: string): boolean {
     if (typeof board !== 'string' || board.length !== TOTAL_CELLS) return false;
-    const counts: Record<NormalFruitCode, number> = { S: 0, O: 0, P: 0, B: 0, G: 0 };
-    let wild = 0;
+    const counts: Record<FruitCode, number> = { S: 0, O: 0, P: 0, B: 0, G: 0 };
     let total = 0;
     for (let i = 0; i < board.length; i++) {
         const ch = board[i];
-        if (isNormalFruit(ch)) {
+        if (isFruitCell(ch)) {
             counts[ch]++;
-            total++;
-        } else if (ch === WILD_FRUIT) {
-            wild++;
             total++;
         } else if (ch !== VOID_CELL && ch !== OBSTACLE_CELL) {
             return false;
         }
     }
     if (total === 0 || total % 3 !== 0) return false;
-    let neededWilds = 0;
-    for (const c of NORMAL_FRUIT_CODES) {
-        const rem = counts[c] % 3;
-        if (rem !== 0) neededWilds += 3 - rem;
+    for (const c of FRUIT_CODES) {
+        if (counts[c] % 3 !== 0) return false;
     }
-    return wild >= neededWilds && (wild - neededWilds) % 3 === 0;
+    return true;
 }
 
 /**
@@ -184,29 +157,11 @@ export function isMoveBlockedAtEntry(board: string, move: number): boolean {
 }
 
 /**
- * True if 3 consecutive fruits on the skewer form a valid match.
- * Wild starfruit ('W') can stand in for any normal fruit color;
- * a triple matches iff at most 1 distinct non-wild color appears among the 3.
- */
-export function canMatchThree(a: string, b: string, c: string): boolean {
-    let color = '';
-    if (a !== WILD_FRUIT) color = a;
-    if (b !== WILD_FRUIT) {
-        if (color && color !== b) return false;
-        color = b;
-    }
-    if (c !== WILD_FRUIT) {
-        if (color && color !== c) return false;
-    }
-    return true;
-}
-
-/**
- * Push a fruit onto the skewer; if the last 3 match (including wild starfruit), remove all 3.
+ * Push a fruit onto the skewer; if the last 3 are identical, remove all 3.
  */
 export function nextStack(stack: string, fruit: string): string {
     const n = stack.length;
-    if (n >= 2 && canMatchThree(stack[n - 2], stack[n - 1], fruit)) {
+    if (n >= 2 && stack[n - 1] === fruit && stack[n - 2] === fruit) {
         return stack.slice(0, -2);
     }
     return stack + fruit;

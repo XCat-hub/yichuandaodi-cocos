@@ -84,3 +84,58 @@
 ### 验证
 
 - 本机 Node 版本过低（缺 `module.registerHooks`），未能运行 `npm test`。
+
+## 2026-12-17 移除每日挑战以聚焦主线首发
+
+### 要求
+
+- 去掉每日（Daily）功能以便尽快上线；排行榜等社交功能暂不做（后续有需要再评估）。
+
+### 改动
+
+- 删除 `assets/scripts/core/DailyChallenge.ts` 及对应 `.meta`。
+- `GameApp.ts`：工具栏恢复为「选关（`SelectLevelBtn` + `icon_grid`）」入口，同时兼容构建脚本中的 `SelectLevelBtn` 校验；移除每日模式切换、每日红点徽章、每日概览弹窗、顶栏绿色每日样式、通关后跳转每日等逻辑，埋点参数恢复主线字段。
+- `GameSession.ts` / `SaveManager.ts`：移除 `DailyResumeState`、`validDailyResume`、`forDaily`、`dailyRecords`、`dailyResume`、`lastMode` 及每日统计方法；旧存档中的遗留每日字段解码时自动忽略，不影响主线进度。
+- `I18n.ts` / `DrawHelper.ts` / `LevelPicker.ts` / `AppConfig.ts`：恢复 `btnLevels` 文案，移除每日专用文案、绘制函数（`drawDailyIcon`、`drawMainlineIcon`、`drawDailyBadge`）、`isPlayingDaily` 参数和 `DAILY_BADGE_UNLOCK_LEVEL` 配置；保留选关面板的 70 关分章、三星评价与冲三星引导。
+- `tools/test.mjs` / `tools/report.mjs`：移除每日盘面池与每日存档测试，保留主线 70 关、特殊机制、存档迁移与解法目录校验。
+
+### 验证
+
+- 使用 Node v22.23.5 运行 `tools/test.mjs` 与 `tools/report.mjs --check` 全部通过（70 关 7 章与核心逻辑、迁移、解法目录校验均通过）。
+- 使用 Node `stripTypeScriptTypes` 对 `assets/scripts/` 全部 TS 文件语法校验通过。
+
+## 2026-12-17 移除万能水果（星果）机制
+
+### 要求
+
+- 去掉万能水果（彩虹星果 `W`）功能，保留 70 关 7 章的锯齿难度曲线以及异形果盘、挡签木块机制。
+
+### 改动
+
+- `GameEngine.ts`：移除 `WILD_FRUIT`、`NormalFruitCode`、`NORMAL_FRUIT_CODES`、`isNormalFruit`、`isWildFruit`、`canMatchThree` 及 `BoardFeatures.wildCount` / `hasWild`；恢复精确三连匹配与仅校验五种普通水果（`S/O/P/B/G`）的 `validateBoard`。
+- `Campaign.ts`：保持 70 关 7 章锯齿曲线，替换原含星果的第 2、5、7 章盘面——第 2 章改为「巧穿连消 / Sweet Chains」（经典进阶）、第 5 章改为「巧盘纵横 / Shaped Mastery」（异形进阶）、第 7 章「果摊之巅 / Grand Finale」改为异形果盘 + 挡签木块终章；移除第 11 关星果引导提示（保留第 1、21、31 关引导）。
+- `GameApp.ts` / `LevelPicker.ts` / `I18n.ts` / `AudioManager.ts` / `AssetLoader.ts`：移除星果光环渲染、彩虹果汁粒子、百搭消除飘字与音效（`playWild` / `popWild`）、选关星果角标及对应纹理/音频加载项，更新帮助页与升级提示文案。
+- 删除未再使用的星果美术与音频资源：`assets/resources/textures/W.png`、`W_skewered.png`、`assets/resources/audio/wild.wav`（含 `.meta`）以及 `tools/art/W.svg`、`W_skewered.svg`；清理 `tools/export_assets.py` 中的 `synth_wild`。
+- `tools/difficulty.mjs` / `tools/generate.mjs` / `tools/report.mjs` / `tools/test.mjs`：移除星果生成参数、列项与测试，新增拒绝 `'W'` 盘面校验以及第 5、6、7 章机制断言。
+
+### 验证
+
+- 使用 Node v22.23.5 运行 `tools/test.mjs` 与 `tools/report.mjs --check` 全部通过（70 关 7 章，章内难度差 `0.1497..0.6385`）。
+- 使用 Node `stripTypeScriptTypes` 对 `assets/scripts/` 全部 22 个 TS 文件语法校验通过。
+
+## 2026-12-17 应用图标与启动页品牌统一
+
+### 要求
+
+- 统一 Android / iOS 应用图标与启动页视觉，使用浅绿果摊主题背景，减少启动白屏。
+
+### 改动
+
+- 新增品牌源图：`tools/art/app_icon_1024.png`、`tools/art/play_store_icon_512.png`、`tools/art/splash_master_9x20.png` 与 `settings/splash_bg.png`。
+- Android：更新各密度 `ic_launcher.png`，新增自适应图标资源（`mipmap-anydpi-v26`、`ic_launcher_foreground.png`、`values/colors.xml` 底色 `#DBF6DF`），新增 `values/styles.xml` / `values-v31/styles.xml`（`AppTheme`、`windowSplashScreenBackground`）与 `drawable/launch_screen.xml`、`drawable-nodpi/launch_screen_bg.jpg`，`AndroidManifest.xml` 改用 `@style/AppTheme`。
+- iOS：更新 `AppIcon.appiconset` 全部尺寸图标与 `LaunchScreenBackground*.png`。
+- 构建配置与场景：`settings/v2/packages/builder.json` 增加自定义启动图与背景色（`#DBF6DF`，展示 1200ms），`Main.scene` 背景色同步为 `#DBF6DF`。
+
+### 验证
+
+- 使用 Node v22.23.5 运行 `tools/test.mjs` 与 `tools/report.mjs --check` 全部通过。

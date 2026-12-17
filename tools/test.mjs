@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { engine } from './core.mjs';
 import { analyze } from './difficulty.mjs';
 
-const { GameSession, validDailyResume, validResume } = await import('../assets/scripts/core/GameSession.ts');
+const { GameSession, validResume } = await import('../assets/scripts/core/GameSession.ts');
 const {
     CHAPTER_COUNT,
     CHAPTER_SIZE,
@@ -17,15 +17,6 @@ const {
     getTotalStars,
     LEVEL_COUNT,
 } = await import('../assets/scripts/core/LevelManager.ts');
-const {
-    computeDailyStreak,
-    DAILY_POOL,
-    getDailyChallenge,
-    getDailyStars,
-    getTodayDateKey,
-    isValidDateKey,
-    shiftDateKey,
-} = await import('../assets/scripts/core/DailyChallenge.ts');
 const { SaveManager } = await import('../assets/scripts/core/SaveManager.ts');
 
 const v1Key = 'yichuandaodi_save_v1';
@@ -194,7 +185,7 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.equal(v3UnclearedMig.data.unlockedLevel, 19);
     assert.equal(v3UnclearedMig.data.currentLevel, 19);
 
-    // v4 -> v5: preserves unlocked progress, language, daily records, and Lv 1 bestMoves; drops stale resumes.
+    // v4 -> v5: preserves unlocked progress, language, and Lv 1 bestMoves; drops stale resumes and legacy fields.
     const v4Save = {
         currentLevel: 25,
         unlockedLevel: 32,
@@ -213,7 +204,6 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.equal(v4Mig.data.language, 'en');
     assert.deepEqual(v4Mig.data.bestMoves, { 0: 6 });
     assert.equal(v4Mig.data.resume, null);
-    assert.deepEqual(v4Mig.data.dailyRecords, { '2026-12-15': { bestMoves: 7, stars: 3 } });
     assert.ok(v4Store.getItem(v4Key)); // v4 key kept intact for rollback
     assert.equal(new SaveManager(v4Store).migrated, false);
 
@@ -253,38 +243,16 @@ assert.equal(load(storage).unlockedLevel, 4);
     for (const index of [-1, LEVEL_COUNT, 100, 1.5, NaN]) assert.throws(() => getLevelBoard(index), RangeError);
 }
 
-// Special mechanics tests: Wild Starfruit ('W'), Shaped Trays ('_'), Wooden Obstacles ('#')
+// Special mechanics tests: Board validation, Shaped Trays ('_'), Wooden Obstacles ('#')
 {
-    // 1. Wild Starfruit matching rules (all 8 valid triples & invalid triples)
-    for (const [a, b, c] of [
-        ['S', 'S', 'S'], ['S', 'S', 'W'], ['S', 'W', 'S'], ['W', 'S', 'S'],
-        ['S', 'W', 'W'], ['W', 'S', 'W'], ['W', 'W', 'S'], ['W', 'W', 'W'],
-    ]) {
-        assert.equal(engine.canMatchThree(a, b, c), true, `Expected ${a}${b}${c} to match`);
-    }
-    for (const [a, b, c] of [
-        ['S', 'O', 'W'], ['W', 'S', 'O'], ['S', 'W', 'O'], ['S', 'O', 'O'], ['S', 'S', 'O'],
-    ]) {
-        assert.equal(engine.canMatchThree(a, b, c), false, `Expected ${a}${b}${c} not to match`);
-    }
-
-    // Stack behavior with Wild Starfruit
-    assert.equal(engine.nextStack('SS', 'W'), '');
-    assert.equal(engine.nextStack('SO', 'W'), 'SOW');
-    assert.equal(engine.nextStack('SOW', 'O'), 'S');
-    assert.equal(engine.nextStack('SOW', 'W'), 'S');
-    assert.equal(engine.nextStack('WSOO', 'O'), 'WS');
-    assert.equal(engine.nextStack('WS', 'S'), '');
-    // 7th-slot rescue via Wild Starfruit
-    const wildRescue = engine.simulateMove('W' + '.'.repeat(35), 'SOSOPP', 0);
-    assert.ok(wildRescue);
-    assert.equal(wildRescue.stack, 'SOSO');
-    assert.equal(wildRescue.combos, 1);
-
-    // Wild board validation
-    assert.equal(engine.validateBoard('SSSSSSSSSSSOOOOOOOOOPPPPPPPPPBBBBBBW'), true); // 11S + 9O + 9P + 6B + 1W = 36
-    assert.equal(engine.validateBoard('SSSSSSSSSSOOOOOOOOOOPPPPPPPPPBBBBBBW'), false); // 10S(need 2) + 10O(need 2) with only 1W
-    assert.equal(engine.validateBoard('SSSSSSSSSSSOOOOOOOOOPPPPPPPPPBBBBWWW'), true); // 11S(need 1) + 9O + 9P + 4B(need 2) + 3W
+    // 1. Standard matching & board validation (rejects removed wild 'W' symbol)
+    assert.equal(engine.isFruitCell('W'), false);
+    assert.equal(engine.nextStack('SS', 'S'), '');
+    assert.equal(engine.nextStack('SO', 'O'), 'SOO');
+    assert.equal(engine.nextStack('SOO', 'O'), 'S');
+    assert.equal(engine.validateBoard('SSSSSSSSSSSSOOOOOOOOOPPPPPPPPPBBBBBB'), true);
+    assert.equal(engine.validateBoard('SSSSSSSSSSSOOOOOOOOOPPPPPPPPPBBBBBBW'), false);
+    assert.equal(engine.validateBoard('SSSSSSSSSSSOOOOOOOOOOPPPPPPPPPBBBBBB'), false);
 
     // 2. Shaped Trays ('_') — voids are skipped cleanly, never counted as remaining fruits
     const shapedBoard = '_S_S_S' + '_'.repeat(30);
@@ -327,14 +295,14 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.ok(clearedEdge);
     assert.equal(engine.isMoveBlockedAtEntry(clearedEdge.board, 0), false); // no fruits remain behind '#'
 
-    // GameSession tracks totalFruits accurately on shaped + obstacle + wild boards
-    const miniBoard = '_SW#__' + '_S____' + '_'.repeat(24); // 3 fruits (2S + 1W), 1 obstacle, 32 voids
+    // GameSession tracks totalFruits accurately on shaped + obstacle boards
+    const miniBoard = '_SS#__' + '_S____' + '_'.repeat(24); // 3 fruits (3S), 1 obstacle, 32 voids
     assert.equal(engine.validateBoard(miniBoard), true);
-    const miniSession = new GameSession(-1, null, { dateKey: '2026-01-01', board: miniBoard });
+    const miniSession = new GameSession(-1, null, miniBoard);
     assert.equal(miniSession.totalFruits, 3);
-    assert.ok(miniSession.play(0));  // picks S, W -> stack 'SW'
-    assert.equal(miniSession.position.stack, 'SW');
-    assert.ok(miniSession.play(13)); // col 2 down picks S -> 'SWS' pops!
+    assert.ok(miniSession.play(0));  // picks S, S -> stack 'SS'
+    assert.equal(miniSession.position.stack, 'SS');
+    assert.ok(miniSession.play(13)); // col 2 down picks S -> 'SSS' pops!
     assert.equal(miniSession.status, 'won');
 
     // SaveManager accepts low bestMoves (e.g. 4-5) on shaped trays and >11 on obstacle levels
@@ -387,92 +355,6 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.deepEqual(getChapterStars(0, sampleBest), { earned: 6, max: 30 });
     assert.deepEqual(getChapterStars(1, sampleBest), { earned: 3, max: 30 });
     assert.deepEqual(getChapterStars(2, sampleBest), { earned: 0, max: 30 });
-}
-
-// Verify Daily Challenge selection, streaks, resume, and SaveManager isolation from campaign.
-{
-    assert.ok(DAILY_POOL.length >= 60);
-    assert.equal(isValidDateKey('2026-12-16'), true);
-    assert.equal(isValidDateKey('2026-02-29'), false);
-    assert.equal(isValidDateKey('2024-02-29'), true);
-    assert.equal(isValidDateKey('bad-date'), false);
-    assert.ok(isValidDateKey(getTodayDateKey(new Date(2026, 11, 16))));
-
-    // Consecutive 60 days cover all 60 distinct puzzles without repeats.
-    const seenIndices = new Set();
-    let cursor = '2026-01-01';
-    for (let i = 0; i < DAILY_POOL.length; i++) {
-        const info = getDailyChallenge(cursor);
-        assert.equal(info.dateKey, cursor);
-        assert.equal(info.board, DAILY_POOL[info.poolIndex].board);
-        assert.equal(info.minSteps, DAILY_POOL[info.poolIndex].minSteps);
-        seenIndices.add(info.poolIndex);
-        cursor = shiftDateKey(cursor, 1);
-    }
-    assert.equal(seenIndices.size, DAILY_POOL.length);
-
-    // Streak calculation
-    assert.equal(computeDailyStreak([], '2026-12-16'), 0);
-    assert.equal(computeDailyStreak(['2026-12-16'], '2026-12-16'), 1);
-    assert.equal(computeDailyStreak(['2026-12-14', '2026-12-15', '2026-12-16'], '2026-12-16'), 3);
-    // Still keeps streak from yesterday if today hasn't been completed yet
-    assert.equal(computeDailyStreak(['2026-12-14', '2026-12-15'], '2026-12-16'), 2);
-    // Broken streak resets to 0
-    assert.equal(computeDailyStreak(['2026-12-13', '2026-12-14'], '2026-12-16'), 0);
-
-    // Daily gameplay, resume, win, and non-interference with campaign progress
-    const dStore = memory();
-    const dSaves = new SaveManager(dStore);
-    const campSession = dSaves.sessionForLevel(0);
-    assert.ok(campSession.play(campSession.hint()));
-    dSaves.commit(campSession);
-    const campCheckpointBefore = dSaves.data.resume;
-
-    const today = '2026-12-16';
-    const dSession = dSaves.sessionForDaily(today);
-    assert.equal(dSession.isDaily, true);
-    assert.equal(dSession.dailyDateKey, today);
-    assert.ok(dSession.play(dSession.hint()));
-    dSaves.commit(dSession);
-
-    // Reload from storage: campaign resume untouched, daily resume & lastMode restored!
-    const dReloaded = new SaveManager(dStore);
-    assert.deepEqual(dReloaded.data.resume, campCheckpointBefore);
-    assert.equal(dReloaded.data.currentLevel, 0);
-    assert.equal(dReloaded.data.unlockedLevel, 0);
-    assert.ok(validDailyResume(dReloaded.data.dailyResume, today));
-    assert.equal(validDailyResume(dReloaded.data.dailyResume, '2026-12-17'), null);
-    assert.equal(dReloaded.hasDailyResume(today), true);
-    assert.equal(dReloaded.hasDailyResume('2026-12-17'), false);
-    assert.equal(dReloaded.shouldResumeDailyOnLaunch(today), true);
-    assert.equal(dReloaded.shouldResumeDailyOnLaunch('2026-12-17'), false);
-
-    // Switching back to campaign clears lastMode while preserving today's dailyResume.
-    dReloaded.commit(dReloaded.sessionForLevel(0));
-    const afterSwitchBack = new SaveManager(dStore);
-    assert.equal(afterSwitchBack.hasDailyResume(today), true);
-    assert.equal(afterSwitchBack.shouldResumeDailyOnLaunch(today), false);
-    assert.deepEqual(afterSwitchBack.data.resume, campCheckpointBefore);
-
-    const dResumed = afterSwitchBack.sessionForDaily(today);
-    assert.equal(dResumed.steps, 1);
-    while (dResumed.status === 'playing') assert.ok(dResumed.play(dResumed.hint()));
-    assert.equal(dResumed.status, 'won');
-    afterSwitchBack.commit(dResumed);
-
-    const afterDaily = new SaveManager(dStore);
-    const rec = afterDaily.getDailyRecord(today);
-    assert.ok(rec);
-    assert.equal(rec.bestMoves, dResumed.steps);
-    assert.equal(rec.stars, getDailyStars(today, dResumed.steps));
-    assert.equal(afterDaily.data.dailyResume, undefined);
-    assert.equal(afterDaily.data.lastMode, undefined);
-    assert.equal(afterDaily.shouldResumeDailyOnLaunch(today), false);
-    assert.deepEqual(afterDaily.data.resume, campCheckpointBefore);
-    const stats = afterDaily.getDailyStats(today);
-    assert.equal(stats.completedCount, 1);
-    assert.equal(stats.streak, 1);
-    assert.deepEqual(stats.todayRecord, rec);
 }
 
 const {
@@ -566,7 +448,7 @@ const {
     for (const m of lv1Mid) assert.ok(g1.play(m));
     assert.equal(g1.status, 'won');
 
-    // Verify SolutionCatalog & replay across Wild (Lv 11), Shaped (Lv 21), Blocker (Lv 31), and All-in-One Finale (Lv 70).
+    // Verify SolutionCatalog & replay across Classic Ch2 (Lv 11), Shaped (Lv 21), Blocker (Lv 31), and Finale (Lv 70).
     for (const lvIdx of [10, 20, 30, 69]) {
         const b = getLevelBoard(lvIdx);
         const sol = buildLevelSolutions(b);
@@ -607,11 +489,14 @@ const {
     assert.equal(getStrings('zh').appName, '一串到底');
     assert.equal(LEVEL_TIPS.length, CAMPAIGN.length);
     assert.equal(LEVEL_TIPS_EN.length, CAMPAIGN.length);
-    for (const idx of [0, 10, 20, 30]) {
+    for (const idx of [0, 20, 30]) {
         assert.ok(ONBOARDING_TIPS[idx]);
         assert.ok(getLevelTip(idx, 'en').length > 0);
         assert.ok(getLevelTip(idx, 'zh').length > 0);
     }
+    assert.equal(ONBOARDING_TIPS[10], undefined);
+    assert.equal(getLevelTip(10, 'en'), '');
+    assert.equal(getLevelTip(10, 'zh'), '');
     assert.equal(getLevelTip(1, 'en'), '');
     assert.equal(getLevelTip(1, 'zh'), '');
     assert.equal(engine.describeMove(0, 'en'), 'Row 1 →');
@@ -676,4 +561,4 @@ const {
     });
 }
 
-console.log('Core gameplay, wild starfruit, shaped trays, wooden obstacles, 70-level chapters, 3-star rating, daily challenge, resume, undo, rescue, i18n, platform, v1-v4->v5 migration, and solution catalog checks passed.');
+console.log('Core gameplay, shaped trays, wooden obstacles, 70-level chapters, 3-star rating, resume, undo, rescue, i18n, platform, v1-v4->v5 migration, and solution catalog checks passed.');

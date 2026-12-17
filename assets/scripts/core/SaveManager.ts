@@ -1,24 +1,9 @@
-import { computeDailyStreak, getDailyStars, isValidDateKey } from './DailyChallenge';
 import { TOTAL_CELLS } from './GameEngine';
-import { GameSession, validDailyResume, validResume } from './GameSession';
-import type { DailyResumeState, ResumeState } from './GameSession';
+import { GameSession, validResume } from './GameSession';
+import type { ResumeState } from './GameSession';
 import { isValidLang } from './I18n';
 import type { Lang } from './I18n';
 import { LEVEL_COUNT } from './LevelManager';
-import type { StarRating } from './LevelManager';
-
-export interface DailyRecord {
-    bestMoves: number;
-    stars: StarRating;
-}
-
-export interface DailyStats {
-    completedCount: number;
-    streak: number;
-    todayRecord: DailyRecord | null;
-}
-
-export type PlayMode = 'campaign' | 'daily';
 
 export interface SaveData {
     currentLevel: number;
@@ -28,9 +13,6 @@ export interface SaveData {
     resume: ResumeState | null;
     paused?: Record<number, ResumeState>;
     language?: Lang;
-    dailyRecords?: Record<string, DailyRecord>;
-    dailyResume?: DailyResumeState | null;
-    lastMode?: PlayMode;
 }
 
 interface StoragePort {
@@ -51,10 +33,6 @@ function validLevel(value: number): boolean {
 
 function validMoveCount(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= TOTAL_CELLS;
-}
-
-function validStarRating(value: unknown): value is StarRating {
-    return value === 1 || value === 2 || value === 3;
 }
 
 function decode(data: Partial<SaveData>, sourceVersion: 'v5' | 'v4' | 'v3' | 'v2' | 'v1'): SaveData {
@@ -107,25 +85,6 @@ function decode(data: Partial<SaveData>, sourceVersion: 'v5' | 'v4' | 'v3' | 'v2
 
     if (isValidLang(data.language)) {
         save.language = data.language;
-    }
-
-    if (data.dailyRecords && typeof data.dailyRecords === 'object' && !Array.isArray(data.dailyRecords)) {
-        for (const dateKey of Object.keys(data.dailyRecords)) {
-            if (!isValidDateKey(dateKey)) continue;
-            const rec = data.dailyRecords[dateKey];
-            if (rec && typeof rec === 'object' && validMoveCount(rec.bestMoves)) {
-                const stars = validStarRating(rec.stars) ? rec.stars : getDailyStars(dateKey, rec.bestMoves);
-                (save.dailyRecords ??= {})[dateKey] = { bestMoves: rec.bestMoves, stars };
-            }
-        }
-    }
-
-    const dailyResume = validDailyResume(data.dailyResume);
-    if (dailyResume && dailyResume.history.length > 0) {
-        save.dailyResume = dailyResume;
-        if (data.lastMode === 'daily') {
-            save.lastMode = 'daily';
-        }
     }
 
     return save;
@@ -211,66 +170,7 @@ export class SaveManager {
         return new GameSession(level, resume);
     }
 
-    sessionForDaily(dateKey: string, forceReset = false): GameSession {
-        const resume = !forceReset ? validDailyResume(this.data.dailyResume, dateKey) : null;
-        return GameSession.forDaily(dateKey, resume);
-    }
-
-    hasDailyResume(dateKey: string): boolean {
-        const resume = validDailyResume(this.data.dailyResume, dateKey);
-        return !!resume && resume.history.length > 0;
-    }
-
-    shouldResumeDailyOnLaunch(todayKey: string): boolean {
-        return this.data.lastMode === 'daily' && this.hasDailyResume(todayKey);
-    }
-
-    getDailyRecord(dateKey: string): DailyRecord | null {
-        return this.data.dailyRecords?.[dateKey] ?? null;
-    }
-
-    getDailyStats(todayKey: string): DailyStats {
-        const records = this.data.dailyRecords ?? {};
-        const keys = Object.keys(records);
-        return {
-            completedCount: keys.length,
-            streak: computeDailyStreak(keys, todayKey),
-            todayRecord: records[todayKey] ?? null,
-        };
-    }
-
     commit(session: GameSession): void {
-        if (session.isDaily) {
-            const dateKey = session.dailyDateKey!;
-            if (session.status === 'won') {
-                const steps = session.steps;
-                const stars = getDailyStars(dateKey, steps);
-                const prev = this.data.dailyRecords?.[dateKey];
-                (this.data.dailyRecords ??= {})[dateKey] = {
-                    bestMoves: prev ? Math.min(prev.bestMoves, steps) : steps,
-                    stars: prev ? (Math.max(prev.stars, stars) as StarRating) : stars,
-                };
-                if (this.data.dailyResume?.dateKey === dateKey) {
-                    delete this.data.dailyResume;
-                }
-                delete this.data.lastMode;
-            } else {
-                const cp = session.dailyCheckpoint();
-                if (cp && cp.history.length > 0) {
-                    this.data.dailyResume = cp;
-                    this.data.lastMode = 'daily';
-                } else {
-                    if (this.data.dailyResume?.dateKey === dateKey) {
-                        delete this.data.dailyResume;
-                    }
-                    delete this.data.lastMode;
-                }
-            }
-            this.flush();
-            return;
-        }
-
-        delete this.data.lastMode;
         const level = session.level;
         const won = session.status === 'won';
         // Keep only unfinished boards with moves. Resetting the active level discards its history.

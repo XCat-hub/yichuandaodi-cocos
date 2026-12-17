@@ -6,9 +6,6 @@ export const APP_CONFIG = {
     /** Number of tutorial levels (0-indexed: levels 0 and 1 -> Lv. 1 and Lv. 2) where hints are free. */
     FREE_HINT_LEVEL_COUNT: 2,
 
-    /** Minimum unlocked level index (0-indexed: 5 -> Lv. 6) before showing the Daily red notification dot. */
-    DAILY_BADGE_UNLOCK_LEVEL: 5,
-
     /** Hosted privacy policy URL opened from Help & Settings on Android / iOS / Web. */
     PRIVACY_POLICY_URL: 'https://example.com/fruit-skewer/privacy-policy.html',
 
