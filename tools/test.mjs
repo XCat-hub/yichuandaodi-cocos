@@ -489,20 +489,31 @@ const {
     assert.ok(asyncSol.totalWays > 0);
     assert.ok(Number.isSafeInteger(asyncSol.totalWays));
 
-    // Openings sum strictly to totalWays and partition [0, totalWays).
+    // Openings sum strictly to totalWays, partition [0, totalWays), and sort optimal openings first.
     const openings = asyncSol.getOpenings();
     assert.equal(openings.length, analyze(board).openings.length);
+    assert.equal(openings[0].minSteps, asyncSol.minSteps);
     let cursor = 0;
+    let prevMin = 0;
     for (const op of openings) {
         assert.equal(op.startIndex, cursor);
         assert.equal(op.endIndex, cursor + op.ways);
+        assert.ok(op.minSteps >= prevMin, 'Openings should be ordered by minSteps ascending');
+        prevMin = op.minSteps;
         const firstPath = asyncSol.getPath(op.startIndex);
         const lastPath = asyncSol.getPath(op.endIndex - 1);
         assert.equal(firstPath[0], op.move);
+        assert.equal(firstPath.length, op.minSteps);
         assert.equal(lastPath[0], op.move);
         cursor = op.endIndex;
     }
     assert.equal(cursor, asyncSol.totalWays);
+
+    // First route (index 0) is guaranteed to be a shortest (3-star optimal) winning path.
+    const bestRoute = asyncSol.getPath(0);
+    assert.ok(bestRoute);
+    assert.equal(bestRoute.length, asyncSol.minSteps);
+    assert.equal(getLevelStars(levelIdx, bestRoute.length), 3);
 
     // Replay first, middle, last, and random sampled solutions through GameSession.
     const samples = [
@@ -522,15 +533,20 @@ const {
     // Distinctness across a page & out-of-range guards.
     const page = asyncSol.getPage(0, 10);
     assert.equal(page.length, 10);
+    assert.equal(page[0].index, 0);
+    assert.equal(page[0].moves.length, asyncSol.minSteps);
     assert.equal(new Set(page.map(e => e.moves.join(','))).size, 10);
     assert.equal(asyncSol.getPath(-1), null);
     assert.equal(asyncSol.getPath(asyncSol.totalWays), null);
 
-    // Verify Level 1 huge safe-integer counting & unranking.
+    // Verify Level 1 huge safe-integer counting & unranking, with index 0 as 3-star optimal.
     const lv1 = buildLevelSolutions(getLevelBoard(0));
     assert.equal(lv1.totalWays, 42479889408);
     assert.ok(Number.isSafeInteger(lv1.totalWays));
     assert.equal(formatWayCount(lv1.totalWays), '42,479,889,408');
+    const lv1Best = lv1.getPath(0);
+    assert.ok(lv1Best && lv1Best.length === lv1.minSteps);
+    assert.equal(getLevelStars(0, lv1Best.length), 3);
     const lv1Mid = lv1.getPath(20000000000);
     assert.ok(lv1Mid);
     const g1 = new GameSession(0);
@@ -543,6 +559,13 @@ const {
         const sol = buildLevelSolutions(b);
         assert.ok(sol.totalWays > 0, `Expected winning ways for level ${lvIdx + 1}`);
         assert.equal(sol.minSteps, getLevelMinSteps(lvIdx), `Expected exact minSteps for level ${lvIdx + 1}`);
+        const first = sol.getPath(0);
+        assert.ok(first && first.length === sol.minSteps, `Expected index 0 to be 3-star optimal for level ${lvIdx + 1}`);
+        assert.equal(getLevelStars(lvIdx, first.length), 3);
+        const gsBest = new GameSession(lvIdx);
+        for (const m of first) assert.ok(gsBest.play(m));
+        assert.equal(gsBest.status, 'won');
+        assert.equal(gsBest.steps, sol.minSteps);
         const route = sol.getPath(Math.floor(sol.totalWays / 2));
         assert.ok(route && route.length >= sol.minSteps);
         const gs = new GameSession(lvIdx);

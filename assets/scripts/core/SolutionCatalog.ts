@@ -11,10 +11,20 @@ export interface SolutionEntry {
 export interface OpeningGroup {
     move: number;
     ways: number;
+    /** Minimum total moves to win starting with this opening. */
+    minSteps: number;
     /** Inclusive 0-based start index in the level's global solution space. */
     startIndex: number;
     /** Exclusive 0-based end index in the level's global solution space. */
     endIndex: number;
+}
+
+interface ChildBranch {
+    move: number;
+    board: string;
+    stack: string;
+    ways: number;
+    minSteps: number;
 }
 
 interface NodeStats {
@@ -72,7 +82,34 @@ export class LevelSolutions {
         return this.lookup(board, stack).ways;
     }
 
-    /** Unrank the 0-based `index`-th winning move sequence from (board, stack). */
+    /**
+     * Collect winning child branches ordered by shortest remaining steps first (3-star optimal),
+     * tie-breaking deterministically by move index.
+     */
+    private orderedChildren(board: string, stack: string): ChildBranch[] {
+        const children: ChildBranch[] = [];
+        for (let m = 0; m < TOTAL_MOVES; m++) {
+            const r = simulateMove(board, stack, m);
+            if (!r || r.stack.length >= MAX_STACK) continue;
+            const stats = this.lookup(r.board, r.stack);
+            if (stats.ways <= 0) continue;
+            children.push({
+                move: m,
+                board: r.board,
+                stack: r.stack,
+                ways: stats.ways,
+                minSteps: stats.minSteps,
+            });
+        }
+        children.sort((a, b) => a.minSteps - b.minSteps || a.move - b.move);
+        return children;
+    }
+
+    /**
+     * Unrank the 0-based `index`-th winning move sequence from (board, stack).
+     * Because child branches are ordered by minimum remaining steps first, `index = 0`
+     * is guaranteed to be a shortest (3-star optimal) winning route.
+     */
     getPath(index: number, board = this.board, stack = this.stack): number[] | null {
         const total = this.countFrom(board, stack);
         if (!Number.isInteger(index) || index < 0 || index >= total) return null;
@@ -84,19 +121,16 @@ export class LevelSolutions {
 
         while (remainingCount(curBoard) > 0) {
             let picked = false;
-            for (let m = 0; m < TOTAL_MOVES; m++) {
-                const r = simulateMove(curBoard, curStack, m);
-                if (!r || r.stack.length >= MAX_STACK) continue;
-                const childWays = this.countFrom(r.board, r.stack);
-                if (childWays <= 0) continue;
-                if (rem < childWays) {
-                    moves.push(m);
-                    curBoard = r.board;
-                    curStack = r.stack;
+            const children = this.orderedChildren(curBoard, curStack);
+            for (const child of children) {
+                if (rem < child.ways) {
+                    moves.push(child.move);
+                    curBoard = child.board;
+                    curStack = child.stack;
                     picked = true;
                     break;
                 }
-                rem -= childWays;
+                rem -= child.ways;
             }
             if (!picked) return null;
         }
@@ -116,20 +150,21 @@ export class LevelSolutions {
         return result;
     }
 
-    /** Group all winning solutions by their first move. */
+    /** Group all winning solutions by their first move, ordered with optimal (min-step) openings first. */
     getOpenings(): OpeningGroup[] {
         if (this.cachedOpenings) return this.cachedOpenings;
         const groups: OpeningGroup[] = [];
         let cursor = 0;
-        for (let m = 0; m < TOTAL_MOVES; m++) {
-            const r = simulateMove(this.board, this.stack, m);
-            if (!r || r.stack.length >= MAX_STACK) continue;
-            const ways = this.countFrom(r.board, r.stack);
-            if (ways > 0) {
-                const end = cursor + ways;
-                groups.push({ move: m, ways, startIndex: cursor, endIndex: end });
-                cursor = end;
-            }
+        for (const child of this.orderedChildren(this.board, this.stack)) {
+            const end = cursor + child.ways;
+            groups.push({
+                move: child.move,
+                ways: child.ways,
+                minSteps: child.minSteps + 1,
+                startIndex: cursor,
+                endIndex: end,
+            });
+            cursor = end;
         }
         this.cachedOpenings = groups;
         return groups;

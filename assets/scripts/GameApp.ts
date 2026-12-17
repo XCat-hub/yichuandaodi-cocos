@@ -47,7 +47,7 @@ import { getDailyChallenge, getDailyStars, getTodayDateKey } from './core/DailyC
 import { GameSession } from './core/GameSession';
 import { detectSystemLang, getStrings } from './core/I18n';
 import type { I18nStrings, Lang } from './core/I18n';
-import { getChapterIndex, getLevelMinSteps, getLevelStars, LEVEL_COUNT } from './core/LevelManager';
+import { computeStars, getChapterIndex, getLevelMinSteps, getLevelStars, LEVEL_COUNT } from './core/LevelManager';
 import type { StarRating } from './core/LevelManager';
 import { SaveManager } from './core/SaveManager';
 import {
@@ -335,8 +335,8 @@ export class GameApp extends Component {
 
         this.buildHeader();
         this.buildProgressRow();
-        this.buildBoard();
         this.buildRack();
+        this.buildBoard();
         this.buildToolbar();
 
         // Tip text (CSS y = 765)
@@ -462,7 +462,7 @@ export class GameApp extends Component {
     }
 
     private buildBoard(): void {
-        const boardPos = cssToCocos(210, 342);
+        const boardPos = cssToCocos(210, 472.5);
         const boardNode = createUINode('Board', this.gameContainer, 800, 800, boardPos.x, boardPos.y);
         const tray = this.assets.get('tray');
         if (tray) {
@@ -740,7 +740,7 @@ export class GameApp extends Component {
     }
 
     private buildRack(): void {
-        const pos = cssToCocos(210, 622.5);
+        const pos = cssToCocos(210, 197.5);
         const rack = createUINode('Rack', this.gameContainer, 800, 218, pos.x, pos.y);
         drawPanel(rack, {
             w: 800, h: 218, r: 52, fill: '#fffdf0', border: '#cd8248', borderWidth: 5,
@@ -1658,7 +1658,7 @@ export class GameApp extends Component {
     }
 
     private animatePop(combo: number, occupied: number, hasWild = false): void {
-        const popPos = cssToCocos(210, 519);
+        const popPos = cssToCocos(210, 190);
         const { node: popNode } = createLabel('PopText', this.fxLayer, {
             text: combo > 1 ? this.t.popCombo(combo) : hasWild ? this.t.popWild : this.t.popThree,
             size: 54,
@@ -2633,20 +2633,22 @@ export class GameApp extends Component {
         const rowStep = 114;
         entries.forEach((entry, i) => {
             const y = listTopY - i * rowStep;
+            const stars = computeStars(entry.moves.length, solutions.minSteps);
+            const isOptimal = stars === 3;
             const itemNode = createUINode(`Solution_${i}`, this.dialogCard, 666, 98, 0, y);
             drawPanel(itemNode, {
                 w: 666,
                 h: 98,
                 r: 24,
-                fill: '#fffdf5',
-                border: '#d99553',
+                fill: isOptimal ? '#fff8df' : '#fffdf5',
+                border: isOptimal ? '#e08924' : '#d99553',
                 borderWidth: 3,
-                bottomShadow: '#e2b178',
+                bottomShadow: isOptimal ? '#dba14f' : '#e2b178',
                 bottomShadowH: 5,
             });
 
             createLabel('Idx', itemNode, {
-                text: this.t.debugWayItem(formatWayCount(entry.index + 1), entry.moves.length),
+                text: this.t.debugWayItem(formatWayCount(entry.index + 1), entry.moves.length, stars),
                 size: 24,
                 color: '#713621',
                 w: 440,

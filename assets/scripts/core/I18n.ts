@@ -121,7 +121,7 @@ export interface I18nStrings {
     debugFilterAll: (openings: number) => string;
     debugRandPage: string;
     debugRandRun: string;
-    debugWayItem: (idx: string, steps: number) => string;
+    debugWayItem: (idx: string, steps: number, stars?: number) => string;
     debugRunThis: string;
     debugFirstPage: string;
     debugPrevPage: string;
@@ -239,7 +239,12 @@ const EN: I18nStrings = {
     debugFilterAll: (openings) => `Opening: All (${openings}) ▾`,
     debugRandPage: 'Rand Page',
     debugRandRun: 'Rand Play',
-    debugWayItem: (idx, steps) => `Route #${idx}  ·  ${steps} steps`,
+    debugWayItem: (idx, steps, stars) =>
+        stars === 3
+            ? `Route #${idx}  ·  ${steps} steps  ·  3★ Best`
+            : stars
+              ? `Route #${idx}  ·  ${steps} steps  ·  ${stars}★`
+              : `Route #${idx}  ·  ${steps} steps`,
     debugRunThis: 'Play ▶',
     debugFirstPage: 'First',
     debugPrevPage: '◀ Prev',
@@ -357,7 +362,12 @@ const ZH: I18nStrings = {
     debugFilterAll: (openings) => `开局筛选: 全部 (${openings}个) ▾`,
     debugRandPage: '随机换页',
     debugRandRun: '随机执行',
-    debugWayItem: (idx, steps) => `方式 #${idx}  ·  ${steps} 步`,
+    debugWayItem: (idx, steps, stars) =>
+        stars === 3
+            ? `方式 #${idx}  ·  ${steps} 步  ·  3★ 最佳`
+            : stars
+              ? `方式 #${idx}  ·  ${steps} 步  ·  ${stars}★`
+              : `方式 #${idx}  ·  ${steps} 步`,
     debugRunThis: '按此完成 ▶',
     debugFirstPage: '首页',
     debugPrevPage: '◀ 上页',
