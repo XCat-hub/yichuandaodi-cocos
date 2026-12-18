@@ -20,7 +20,8 @@ interface StoragePort {
     setItem(key: string, value: string): void;
 }
 
-const KEY = 'yichuandaodi_save_v5';
+const KEY = 'yichuandaodi_save_v6';
+const V5_KEY = 'yichuandaodi_save_v5';
 const V4_KEY = 'yichuandaodi_save_v4';
 const V3_KEY = 'yichuandaodi_save_v3';
 const V2_KEY = 'yichuandaodi_save_v2';
@@ -35,8 +36,8 @@ function validMoveCount(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= TOTAL_CELLS;
 }
 
-function decode(data: Partial<SaveData>, sourceVersion: 'v5' | 'v4' | 'v3' | 'v2' | 'v1'): SaveData {
-    const migrating = sourceVersion !== 'v5';
+function decode(data: Partial<SaveData>, sourceVersion: 'v6' | 'v5' | 'v4' | 'v3' | 'v2' | 'v1'): SaveData {
+    const migrating = sourceVersion !== 'v6';
     const rawCurrent = validLevel(data.currentLevel!) ? data.currentLevel! : 0;
     const rawUnlocked = validLevel(data.unlockedLevel!) ? data.unlockedLevel! : 0;
 
@@ -100,7 +101,14 @@ export class SaveManager {
         const stored = this.read(KEY);
         if (stored) {
             this.migrated = false;
-            this.data = decode(stored, 'v5');
+            this.data = decode(stored, 'v6');
+            return;
+        }
+        const v5 = this.read(V5_KEY);
+        if (v5) {
+            this.migrated = true;
+            this.data = decode(v5, 'v5');
+            this.flush(); // Leave previous campaigns intact for rollback.
             return;
         }
         const v4 = this.read(V4_KEY);
@@ -132,7 +140,7 @@ export class SaveManager {
             return;
         }
         this.migrated = false;
-        this.data = decode({}, 'v5');
+        this.data = decode({}, 'v6');
     }
 
     private read(key: string): Partial<SaveData> | null {

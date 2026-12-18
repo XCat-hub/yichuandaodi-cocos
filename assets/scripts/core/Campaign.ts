@@ -6,95 +6,72 @@ export const CHAPTER_SIZE = 10;
 
 export const CHAPTER_NAMES: readonly { readonly zh: string; readonly en: string }[] = [
     { zh: '初试果摊', en: 'Fresh Stand' },
-    { zh: '巧穿连消', en: 'Sweet Chains' },
     { zh: '奇形果盘', en: 'Shaped Trays' },
     { zh: '木块拦路', en: 'Wood Blockers' },
-    { zh: '巧盘纵横', en: 'Shaped Mastery' },
     { zh: '木桩迷阵', en: 'Block & Shape' },
     { zh: '果摊之巅', en: 'Grand Finale' },
 ];
 
-// 70 levels organized as 7 chapters x 10 levels on a sawtooth difficulty curve.
+// 50 levels organized as 5 chapters x 10 levels.
+// Each chapter climbs to a mid-chapter peak, eases off for one breather level, then climbs to its hardest level.
 // Board cell codes: S/O/P/B/G fruits, _ tray cutout, # wooden blocker.
 // Each tuple: [board, exactMinSteps]. Verify edits with npm test.
 const LEVELS: readonly (readonly [string, number])[] = [
     // ==================== Chapter 1 (Levels 1-10: Classic) ====================
-    ['SSSOOOSSSOOOSSSOOOOOOSSSOOOSSSOOOSSS', 6], // 1 (0.27)
-    ['PBSOPSPBSOPSPBOBPOSBOBPOSBOBPOSBSOPS', 6], // 2 (0.56)
-    ['BPBPOBOPBPOBOPBPOBOSSPBSOSSPBSOSSPOS', 6], // 3 (0.86)
-    ['PPPPPPOOOOOOSSSSSSBBBPPPBBBBBBSSOSOO', 7], // 4 (1.45)
-    ['PPSPOSPSOPSSOSOPSOPSOPSOOPSPOOOPSPOS', 7], // 5 (1.62)
-    ['OSOSSOSSSPPPPPPPPPOOOOOOSSSSSSPPOOOP', 7], // 6 (1.80)
-    ['BSOPSOBPOPPOBPOSPOBSOSPBBPOSSBBSOPSB', 7], // 7 (1.99)
-    ['PSOOSPPSSSSPPOSSOPPOOOOPPSSSOPPOOOSP', 7], // 8 (2.14)
-    ['OOBBBOGGBBBGSSSSSSPSSSPPOOOOOOGPGPGP', 8], // 9 (2.37)
-    ['SOOSSOGGBBBGPPPPPPSOSOSOOSSSOOBBBGGG', 7], // 10 (2.66)
-    // ==================== Chapter 2 (Levels 11-20: Classic Mastery) ====================
-    ['SSSSSSPPPPPPOOOOOOSPPPSSOOOPPPOSSOSO', 7], // 11 (1.78, full, #:0 _:0)
-    ['SPPSPSSSPPPSOOOOOOSSSPPPSPPSPSOOOOOO', 7], // 12 (2.10, full, #:0 _:0)
-    ['SPPSPSSSSOOOOOOPPPBBBBBBOOBBBOPPSSPS', 7], // 13 (2.35, full, #:0 _:0)
-    ['POPPOOBBBBBBPSPPSSSSSBBBPPPOOOOOOSSS', 7], // 14 (2.67, full, #:0 _:0)
-    ['OOOOOOBBPPPBPSPPSSSSSBBBSPPSPSBBBOOO', 7], // 15 (2.98, full, #:0 _:0)
-    ['SPOOPSOPSSPSOPOOOSSPSSOPOPSOOPSPOSPP', 8], // 16 (3.27, full, #:0 _:0)
-    ['BBSOSBPPSOSOPPSOSOPBPOSBBPPOSBBBPOSO', 7], // 17 (3.51, full, #:0 _:0)
-    ['OOOOOOSSSSSSGPGGPPBBBBBBOOGGGOSPPSSP', 7], // 18 (3.79, full, #:0 _:0)
-    ['OPSPSOOOOPPPOPPSPSOSSSSSOPOSPSOSOPOP', 8], // 19 (4.05, full, #:0 _:0)
-    ['SPPSOOOSPSOOOPSOPPOSPOPPSPSOOOSSSSPP', 8], // 20 (4.46, full, #:0 _:0)
-    // ==================== Chapter 3 (Levels 21-30: Shaped Trays) ====================
-    ['___OOOPBPPBBSSPSPPSSBBBSOOOOOOPSPPSS', 8], // 21 (3.42, terrace33, W:0 #:0 _:3)
-    ['PBOSBP_BSSB__POSO__BOOO_PPSOOPPPSOBP', 8], // 22 (3.84, twinNotch, W:0 #:0 _:6)
-    ['OOBOBBSBBBSSOPP___OPO___OOSSSOSPSSPP', 7], // 23 (4.48, cTray, W:0 #:0 _:6)
-    ['OPBSSSBO__SPBO__SPBP__PSOPPSBPOOPSBS', 7], // 24 (4.67, hBridge, W:0 #:0 _:6)
-    ['SPPSPSSS__OOOO__PPBB__PBOOBBBSPPSSPS', 7], // 25 (4.91, hBridge, W:0 #:0 _:6)
-    ['__BPPP_PPOPBBOSBSSOPPBPBSOOOSSBBOOOB', 7], // 26 (5.20, bevel33, W:0 #:0 _:3)
-    ['POSPOS_OSPO__PBPO__BBPO_SOBPOBPBSPOS', 8], // 27 (5.75, twinNotch, W:0 #:0 _:6)
-    ['SP__SPBP__BPBS__SBSSPPBBSSOPBPBPOOSB', 8], // 28 (5.91, uBasket, W:0 #:0 _:6)
-    ['PBPPOOSP__SSOB__OOOO__OBBBSPSPSBSOSS', 7], // 29 (6.07, hBridge, W:0 #:0 _:6)
-    ['___GGGSSSSSSBBOBOOBPBPPBOGGOGOPOOPOP', 9], // 30 (6.38, terrace33, W:0 #:0 _:3)
-    // ==================== Chapter 4 (Levels 31-40: Wood Blockers) ====================
-    ['#SSOS#OOSSOSSGOGOSGSOSOOOOOSSSGGS#SG', 9], // 31 (4.74, edge3C, W:0 #:3 _:0)
-    ['#SGGO#SSSGOSBSBSOSSOBGOGOOOGOOBOB#OB', 9], // 32 (5.30, edge3C, W:0 #:3 _:0)
-    ['#OOSOSSSPSPGGPGOS#OOOOSSBBBOBBBP#SPP', 9], // 33 (5.84, edge3A, W:0 #:3 _:0)
-    ['#SGSGSGOBOBBOGOGG#PGGGPPOOPPPPPP#BBB', 9], // 34 (6.19, edge3A, W:0 #:3 _:0)
-    ['#SGSSGSGSSBPGPGGB#GPBGBPBBPGSPSS#SSS', 8], // 35 (6.51, edge3A, W:0 #:3 _:0)
-    ['#SSSO#OOGSSGGSBGGBBGBOOOGGBBBGBBB#BB', 9], // 36 (6.69, edge3C, W:0 #:3 _:0)
-    ['#PPSPGGGSSSBBSBSO#OOPGPPSGSGGGSO#GOO', 9], // 37 (7.06, edge3A, W:0 #:3 _:0)
-    ['PP#GGGPPPBSB#PSSBOBGBOBOPGPOO#OGPGGG', 9], // 38 (7.43, edge3B, W:0 #:3 _:0)
-    ['#SSSS#SSSOSOOOOOSPBPBPSBGGGGSGGPP#SP', 9], // 39 (7.62, edge3C, W:0 #:3 _:0)
-    ['#OSOOSOSBOPPPBBOG#GGPSPPBOOSOBBS#SSS', 8], // 40 (7.89, edge3A, W:0 #:3 _:0)
-    // ==================== Chapter 5 (Levels 41-50: Shaped Mastery) ====================
-    ['___GPGPGGOGPOOPOGOPOGOGGOOPGGOPGOPPO', 7], // 41 (6.61, terrace33, #:0 _:3)
-    ['__PBBB_BSPPSBPSBSBPBSSPBPPSPPBBPBPSS', 8], // 42 (6.85, bevel33, #:0 _:3)
-    ['PBOOPBPOPBOOBPO___PPP___OBOBPOOBBOOB', 8], // 43 (7.24, cTray, #:0 _:6)
-    ['__OO__BOBOSBOSBOSOBOBSBSSSBOSSOO__OB', 8], // 44 (7.59, stageArch, #:0 _:6)
-    ['___POPOSPSSSSSOPPPPPSOOPSSSPSOOPOSOP', 8], // 45 (7.96, terrace33, #:0 _:3)
-    ['__SGBP_BBBGSBPSGSPPBBSBBGSGSGSPGGPGS', 9], // 46 (8.25, bevel33, #:0 _:3)
-    ['__GPPG_SGSPGOOOOSPPOSGPGSGSGG_OPPP__', 9], // 47 (8.73, diagCut, #:0 _:6)
-    ['___BSBSOBOBSBOOBSBOBOSOOOSBSSOOBBBOS', 9], // 48 (9.00, terrace33, #:0 _:3)
-    ['PB__PGBP__PBBG__BPPPGBGGPGBPGGGPPBPB', 8], // 49 (9.28, uBasket, #:0 _:6)
-    ['PPGBGB_GPSS__PGGB__GPPB_PSGSSPSGPBGB', 9], // 50 (9.65, twinNotch, #:0 _:6)
-    // ==================== Chapter 6 (Levels 51-60: Blockers + Shaped) ====================
-    ['GP#PPS_OGGS__POPS__PGGS_GGOOOG#GSSO#', 8], // 51 (7.56, notchEdge, W:0 #:3 _:6)
-    ['_OBPG_OOOBBB#PSPGSGOGGS#GGBBBG_GOBB_', 9], // 52 (7.99, cornerEdge, W:0 #:2 _:4)
-    ['BGPOSSBPSGOSB#__#OPO__BOPSBGBOPGPGGS', 10], // 53 (8.37, donut2, W:0 #:2 _:4)
-    ['SO__BBOB__SBSO__OGOB##SOBS#GSGBBBBBB', 8], // 54 (8.68, uBar, W:0 #:3 _:6)
-    ['SBSGB#GSSSGGPBP___SBG___#BSBGSGS#GPG', 10], // 55 (9.01, cEdge, W:0 #:3 _:6)
-    ['BO__SGPP__SSSG__SS#OOOG#PSGSGSBOB#GO', 10], // 56 (9.32, uEdge, W:0 #:3 _:6)
-    ['_GBGG_OOSBPPSS##GBPSOBSSOPPOGG_PBOB_', 9], // 57 (9.60, gate2x2, W:0 #:2 _:4)
-    ['__PS__#BOGBBPBOGO#SGGSOSSG#PSBGO__OB', 9], // 58 (10.18, archEdge, W:0 #:3 _:6)
-    ['SO#OBP_GGOP__GSPP__GOBP_SGGSOS#OSBP#', 8], // 59 (10.45, notchEdge, W:0 #:3 _:6)
-    ['PO__PBBP__BBBO__SG#PGPG#SSGSOSGBS#GP', 10], // 60 (10.92, uEdge, W:0 #:3 _:6)
-    // ==================== Chapter 7 (Levels 61-70: Grand Finale: Shaped + Blockers) ====================
-    ['_PGSO_SPOOSGSOPGP#OOSOOOGGGGSSPGSSGP', 10], // 61 (9.83, cornerStop33, #:1 _:2)
-    ['_SGSG_SSGOOBOOSSO#OGGGOBGOBBBSSBOGSG', 9], // 62 (10.14, cornerStop33, #:1 _:2)
-    ['_PPSO_GGOPGP#OOBSPGOBBS#OSGBBB_SGSP_', 9], // 63 (10.58, cornerEdge30, #:2 _:4)
-    ['PSSPBSPBSOGOG#__#SBP__GBPGSBOOOOBPGG', 11], // 64 (11.11, donut2, #:2 _:4)
-    ['__BP__#SBOBPPPBBP#SOSGOGBG#OOSOSSP__', 10], // 65 (11.55, archEdge27, #:3 _:6)
-    ['_GGGS_BBSPSGPGBPBSSP#PGBGBOGOPSOOGOO', 10], // 66 (12.00, trapezoidObs, #:1 _:2)
-    ['BPBSB#GGSPPSGPP___SPP___#PBGPGSB#BSG', 10], // 67 (12.41, cEdge, #:3 _:6)
-    ['SSBPBOGBBOSGS#__#OGP__OGPBPBPOSPSOGG', 12], // 68 (12.93, donut2, #:2 _:4)
-    ['PG__OGPBBSGP#OOGOGOGSOOOSSBSOPPSPGGG', 10], // 69 (13.15, topNotch33, #:1 _:2)
-    ['_OPSG_PGGSGP#SGSOOOSOPO#BPBBSB_GBPB_', 11], // 70 (13.75, cornerEdge30, #:2 _:4)
+    ['SSSOOOSSSOOOSSSOOOOOOSSSOOOSSSOOOSSS', 6], // 1 (0.27, full)
+    ['PBSOPSPBSOPSPBOBPOSBOBPOSBOBPOSBSOPS', 6], // 2 (0.56, full)
+    ['BPBPOBOPBPOBOPBPOBOSSPBSOSSPBSOSSPOS', 6], // 3 (0.86, full)
+    ['PPPPPPOOOOOOSSSSSSBBBPPPBBBBBBSSOSOO', 7], // 4 (1.45, full)
+    ['BSOPSOBPOPPOBPOSPOBSOSPBBPOSSBBSOPSB', 7], // 5 (1.99, full)
+    ['SOOSSOGGBBBGPPPPPPSOSOSOOSSSOOBBBGGG', 7], // 6 (2.66, full)
+    ['SPPSPSSSPPPSOOOOOOSSSPPPSPPSPSOOOOOO', 7], // 7 (2.10, full, breather)
+    ['OOOOOOBBPPPBPSPPSSSSSBBBSPPSPSBBBOOO', 7], // 8 (2.98, full)
+    ['OOOOOOSSSSSSGPGGPPBBBBBBOOGGGOSPPSSP', 7], // 9 (3.79, full)
+    ['SPPSOOOSPSOOOPSOPPOSPOPPSPSOOOSSSSPP', 8], // 10 (4.46, full)
+    // ==================== Chapter 2 (Levels 11-20: Shaped Trays) ====================
+    ['___OOOPBPPBBSSPSPPSSBBBSOOOOOOPSPPSS', 8], // 11 (3.42, terrace33)
+    ['PBOSBP_BSSB__POSO__BOOO_PPSOOPPPSOBP', 8], // 12 (3.84, twinNotch)
+    ['OOBOBBSBBBSSOPP___OPO___OOSSSOSPSSPP', 7], // 13 (4.48, cTray)
+    ['SPPSPSSS__OOOO__PPBB__PBOOBBBSPPSSPS', 7], // 14 (4.91, hBridge)
+    ['POSPOS_OSPO__PBPO__BBPO_SOBPOBPBSPOS', 8], // 15 (5.75, twinNotch)
+    ['OPBSSSBO__SPBO__SPBP__PSOPPSBPOOPSBS', 7], // 16 (4.67, hBridge, breather)
+    ['__BPPP_PPOPBBOSBSSOPPBPBSOOOSSBBOOOB', 7], // 17 (5.20, bevel33)
+    ['SP__SPBP__BPBS__SBSSPPBBSSOPBPBPOOSB', 8], // 18 (5.91, uBasket)
+    ['PBPPOOSP__SSOB__OOOO__OBBBSPSPSBSOSS', 7], // 19 (6.07, hBridge)
+    ['___GGGSSSSSSBBOBOOBPBPPBOGGOGOPOOPOP', 9], // 20 (6.38, terrace33)
+    // ==================== Chapter 3 (Levels 21-30: Wood Blockers, first combos at 28 and 30) ====================
+    ['#SSOS#OOSSOSSGOGOSGSOSOOOOOSSSGGS#SG', 9], // 21 (4.74, edge3C)
+    ['#SGGO#SSSGOSBSBSOSSOBGOGOOOGOOBOB#OB', 9], // 22 (5.30, edge3C)
+    ['#OOSOSSSPSPGGPGOS#OOOOSSBBBOBBBP#SPP', 9], // 23 (5.84, edge3A)
+    ['#SGSSGSGSSBPGPGGB#GPBGBPBBPGSPSS#SSS', 8], // 24 (6.51, edge3A)
+    ['#PPSPGGGSSSBBSBSO#OOPGPPSGSGGGSO#GOO', 9], // 25 (7.06, edge3A)
+    ['#SGSGSGOBOBBOGOGG#PGGGPPOOPPPPPP#BBB', 9], // 26 (6.19, edge3A, breather)
+    ['PP#GGGPPPBSB#PSSBOBGBOBOPGPOO#OGPGGG', 9], // 27 (7.43, edge3B)
+    ['GP#PPS_OGGS__POPS__PGGS_GGOOOG#GSSO#', 8], // 28 (7.56, notchEdge)
+    ['#OSOOSOSBOPPPBBOG#GGPSPPBOOSOBBS#SSS', 8], // 29 (7.89, edge3A)
+    ['BGPOSSBPSGOSB#__#OPO__BOPSBGBOPGPGGS', 10], // 30 (8.37, donut2)
+    // ==================== Chapter 4 (Levels 31-40: Shaped Trays alternating with Shaped + Blockers) ====================
+    ['___GPGPGGOGPOOPOGOPOGOGGOOPGGOPGOPPO', 7], // 31 (6.61, terrace33)
+    ['PBOOPBPOPBOOBPO___PPP___OBOBPOOBBOOB', 8], // 32 (7.24, cTray)
+    ['_OBPG_OOOBBB#PSPGSGOGGS#GGBBBG_GOBB_', 9], // 33 (7.99, cornerEdge)
+    ['__SGBP_BBBGSBPSGSPPBBSBBGSGSGSPGGPGS', 9], // 34 (8.25, bevel33)
+    ['SO__BBOB__SBSO__OGOB##SOBS#GSGBBBBBB', 8], // 35 (8.68, uBar)
+    ['SBSGB#GSSSGGPBP___SBG___#BSBGSGS#GPG', 10], // 36 (9.01, cEdge)
+    ['__OO__BOBOSBOSBOSOBOBSBSSSBOSSOO__OB', 8], // 37 (7.59, stageArch, breather)
+    ['PB__PGBP__PBBG__BPPPGBGGPGBPGGGPPBPB', 8], // 38 (9.28, uBasket)
+    ['PPGBGB_GPSS__PGGB__GPPB_PSGSSPSGPBGB', 9], // 39 (9.65, twinNotch)
+    ['__PS__#BOGBBPBOGO#SGGSOSSG#PSBGO__OB', 9], // 40 (10.18, archEdge)
+    // ==================== Chapter 5 (Levels 41-50: Grand Finale: Shaped + Blockers) ====================
+    ['BO__SGPP__SSSG__SS#OOOG#PSGSGSBOB#GO', 10], // 41 (9.32, uEdge)
+    ['_PGSO_SPOOSGSOPGP#OOSOOOGGGGSSPGSSGP', 10], // 42 (9.83, cornerStop33)
+    ['_PPSO_GGOPGP#OOBSPGOBBS#OSGBBB_SGSP_', 9], // 43 (10.58, cornerEdge30)
+    ['PSSPBSPBSOGOG#__#SBP__GBPGSBOOOOBPGG', 11], // 44 (11.11, donut2)
+    ['_GGGS_BBSPSGPGBPBSSP#PGBGBOGOPSOOGOO', 10], // 45 (12.00, trapezoidObs)
+    ['PO__PBBP__BBBO__SG#PGPG#SSGSOSGBS#GP', 10], // 46 (10.92, uEdge, breather)
+    ['BPBSB#GGSPPSGPP___SPP___#PBGPGSB#BSG', 10], // 47 (12.41, cEdge)
+    ['SSBPBOGBBOSGS#__#OGP__OGPBPBPOSPSOGG', 12], // 48 (12.93, donut2)
+    ['PG__OGPBBSGP#OOGOGOGSOOOSSBSOPPSPGGG', 10], // 49 (13.15, topNotch33)
+    ['_OPSG_PGGSGP#SGSOOOSOPO#BPBBSB_GBPB_', 11], // 50 (13.75, cornerEdge30)
 ];
 
 // Milestone mechanic onboarding tips (shown only on step 0 of the 3 intro levels).
@@ -103,11 +80,11 @@ export const ONBOARDING_TIPS: Readonly<Record<number, { readonly zh: string; rea
         zh: '点亮起的箭头，或在果盘上滑动穿串',
         en: 'Tap the glowing arrow or swipe to skewer',
     },
-    20: {
+    10: {
         zh: '新果盘：竹签会自动跳过木质缺口！',
         en: 'New: Skewer skips wooden tray cutouts!',
     },
-    30: {
+    20: {
         zh: '新机关：木块会挡住竹签，只能串它前面的水果！',
         en: 'New: Wood blocks stop your skewer mid-line!',
     },

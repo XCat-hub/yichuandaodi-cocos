@@ -165,6 +165,7 @@ export class GameApp extends Component {
     private cells: CellRef[] = [];
     private arrows: ArrowRef[] = [];
     private slots: SlotRef[] = [];
+    private stickTipNode!: Node;
     private selectBtn!: ToolBtnRef;
     private undoBtn!: ToolBtnRef;
     private resetBtn!: ToolBtnRef;
@@ -763,6 +764,7 @@ export class GameApp extends Component {
         const stickArea = createUINode('StickArea', rack, 748, 124, 0, -28);
         const stickArt = createUINode('StickGraphic', stickArea, 748, 40, 0, 0);
         drawBambooStick(stickArt, 748);
+        this.stickTipNode = createUINode('StickTip', stickArea, 0, 0, 374, 0);
 
         this.slots = [];
         for (let i = 0; i < MAX_STACK; i++) {
@@ -1214,6 +1216,7 @@ export class GameApp extends Component {
             Tween.stopAllByTarget(slot.fruitNode);
             if (ch) {
                 slot.fruitNode.active = true;
+                slot.fruitNode.setPosition(0, 0, 0);
                 slot.fruitNode.setScale(1, 1, 1);
                 slot.fruitNode.angle = 0;
                 slot.fruitSprite.spriteFrame = this.assets.getSkewered(ch);
@@ -1429,39 +1432,117 @@ export class GameApp extends Component {
         return fxTf.convertToNodeSpaceAR(worldPos);
     }
 
+    private spawnJuiceBurst(
+        center: Vec3,
+        fruit: FruitCode,
+        count: number,
+        baseAngle: number,
+        minDist: number,
+        distJitter: number,
+        baseSize: number,
+        duration: number,
+    ): void {
+        const dotSf = this.assets.get('dot');
+        if (!dotSf) return;
+        const color = FRUIT_JUICE_COLORS[fruit] ?? '#ff9c1a';
+        for (let j = 0; j < count; j++) {
+            const angle = baseAngle + (j * Math.PI * 2) / count;
+            const dist = minDist + (j % 2) * distJitter;
+            const size = j % 2 === 0 ? baseSize : Math.max(8, baseSize - 4);
+            const { node: drop } = createSprite('JuiceDrop', this.fxLayer, dotSf, size, size, center.x, center.y, color);
+            const op = drop.addComponent(UIOpacity);
+            drop.setScale(0.7, 0.7, 1);
+            tween(drop)
+                .to(
+                    duration,
+                    {
+                        position: new Vec3(center.x + Math.cos(angle) * dist, center.y + Math.sin(angle) * dist, 0),
+                        scale: new Vec3(0.35, 0.35, 1),
+                    },
+                    { easing: 'quadOut' },
+                )
+                .call(() => drop.destroy())
+                .start();
+            tween(op).to(duration, { opacity: 0 }).start();
+        }
+    }
+
     private animateFly(cellIdx: number, fruit: FruitCode, slotIdx: number): Promise<void> {
         const cell = this.cells[cellIdx];
         const slot = this.slots[slotIdx];
         const p0 = this.worldToFx(cell.node);
-        const p2 = this.worldToFx(slot.node);
-        const p1 = new Vec3((p0.x + p2.x) * 0.5, (p0.y + p2.y) * 0.5 + 88, 0);
+        const entry = this.worldToFx(this.stickTipNode);
+        const target = this.worldToFx(slot.node);
+        // Curve up and slightly past the right sharp tip so the fruit hooks onto the skewer moving leftward
+        const p1 = new Vec3(entry.x + 36, entry.y - 24, 0);
 
         cell.fruitNode.active = false;
         cell.kind = 'empty';
         this.drawCellBg(cell);
-        const { node: flyNode } = createSprite('FlyFruit', this.fxLayer, this.assets.get(fruit), 104, 104, p0.x, p0.y);
+        const { node: flyNode, sprite: flySprite } = createSprite(
+            'FlyFruit',
+            this.fxLayer,
+            this.assets.get(fruit),
+            96,
+            96,
+            p0.x,
+            p0.y,
+        );
+
+        const flyDur = 0.13;
+        const slideDist = Math.max(0, entry.x - target.x);
+        const slideDur = 0.055 + (slideDist / 644) * 0.115;
 
         return new Promise((resolve) => {
-            const state = { t: 0 };
+            const state = { t: 0, s: 0 };
             tween(state)
+                // Phase 1: arc from the board cell onto the right sharp tip of the bamboo stick
                 .to(
-                    0.155,
+                    flyDur,
                     { t: 1 },
                     {
                         easing: 'quadIn',
                         onUpdate: () => {
+                            if (!flyNode.isValid) return;
                             const t = state.t;
                             const omt = 1 - t;
-                            const x = omt * omt * p0.x + 2 * omt * t * p1.x + t * t * p2.x;
-                            const y = omt * omt * p0.y + 2 * omt * t * p1.y + t * t * p2.y;
-                            const sc = t < 0.5 ? 1 + 0.36 * t : 1.18 - 0.56 * (t - 0.5);
+                            const x = omt * omt * p0.x + 2 * omt * t * p1.x + t * t * entry.x;
+                            const y = omt * omt * p0.y + 2 * omt * t * p1.y + t * t * entry.y;
+                            const sc = 1 + 0.16 * Math.sin(t * Math.PI);
                             flyNode.setPosition(x, y, 0);
                             flyNode.setScale(sc, sc, 1);
+                            flyNode.angle = -10 * Math.sin(t * Math.PI);
+                        },
+                    },
+                )
+                // Moment of piercing at the sharp tip
+                .call(() => {
+                    if (!flyNode.isValid) return;
+                    const skeweredSf = this.assets.getSkewered(fruit);
+                    if (skeweredSf) flySprite.spriteFrame = skeweredSf;
+                    flyNode.setPosition(entry.x, entry.y, 0);
+                    flyNode.setScale(1.16, 0.86, 1);
+                    flyNode.angle = 0;
+                    this.spawnJuiceBurst(entry, fruit, 3, -0.55, 26, 10, 12, 0.2);
+                })
+                // Phase 2: slide leftward straight along the bamboo skewer into the target slot
+                .to(
+                    slideDur,
+                    { s: 1 },
+                    {
+                        onUpdate: () => {
+                            if (!flyNode.isValid) return;
+                            const s = state.s;
+                            const p = 0.65 * s + 0.35 * (1 - (1 - s) * (1 - s));
+                            const x = entry.x + (target.x - entry.x) * p;
+                            flyNode.setPosition(x, target.y, 0);
+                            flyNode.setScale(1.16 - 0.12 * s, 0.86 + 0.11 * s, 1);
+                            flyNode.angle = 5 * Math.sin(s * Math.PI);
                         },
                     },
                 )
                 .call(() => {
-                    flyNode.destroy();
+                    if (flyNode.isValid) flyNode.destroy();
                     resolve();
                 })
                 .start();
@@ -1471,41 +1552,54 @@ export class GameApp extends Component {
     private animateSkewerImpact(slotIdx: number, fruit: FruitCode): void {
         const slot = this.slots[slotIdx];
         if (!slot) return;
-        const tilt = slotIdx % 2 === 0 ? -11 : 11;
         Tween.stopAllByTarget(slot.fruitNode);
-        slot.fruitNode.setScale(1.26, 0.76, 1);
-        slot.fruitNode.angle = tilt;
+        slot.fruitNode.setPosition(-8, 0, 0);
+        slot.fruitNode.setScale(0.78, 1.22, 1);
+        slot.fruitNode.angle = 9;
         tween(slot.fruitNode)
-            .to(0.055, { scale: new Vec3(0.9, 1.14, 1), angle: -tilt * 0.65 }, { easing: 'quadOut' })
-            .to(0.055, { scale: new Vec3(1.04, 0.97, 1), angle: tilt * 0.25 }, { easing: 'quadInOut' })
-            .to(0.045, { scale: new Vec3(1, 1, 1), angle: 0 }, { easing: 'quadOut' })
+            .to(
+                0.055,
+                { position: new Vec3(4, 0, 0), scale: new Vec3(1.12, 0.91, 1), angle: -5 },
+                { easing: 'quadOut' },
+            )
+            .to(
+                0.05,
+                { position: new Vec3(-1.5, 0, 0), scale: new Vec3(0.97, 1.03, 1), angle: 2 },
+                { easing: 'quadInOut' },
+            )
+            .to(
+                0.045,
+                { position: new Vec3(0, 0, 0), scale: new Vec3(1, 1, 1), angle: 0 },
+                { easing: 'quadOut' },
+            )
             .start();
 
-        const dotSf = this.assets.get('dot');
-        if (!dotSf) return;
-        const center = this.worldToFx(slot.node);
-        const baseAngle = (slotIdx % 2 === 0 ? 0.35 : 0.7);
-        for (let j = 0; j < 5; j++) {
-            const angle = baseAngle + (j * Math.PI * 2) / 5;
-            const dist = 46 + (j % 2) * 14;
-            const size = j % 2 === 0 ? 15 : 11;
-            const color = FRUIT_JUICE_COLORS[fruit] ?? '#ff9c1a';
-            const { node: drop } = createSprite('JuiceDrop', this.fxLayer, dotSf, size, size, center.x, center.y, color);
-            const op = drop.addComponent(UIOpacity);
-            drop.setScale(0.7, 0.7, 1);
-            tween(drop)
-                .to(
-                    0.26,
-                    {
-                        position: new Vec3(center.x + Math.cos(angle) * dist, center.y + Math.sin(angle) * dist, 0),
-                        scale: new Vec3(0.35, 0.35, 1),
-                    },
-                    { easing: 'quadOut' },
-                )
-                .call(() => drop.destroy())
-                .start();
-            tween(op).to(0.26, { opacity: 0 }).start();
+        // Give the neighbor fruit to the left a subtle sympathetic nudge on impact
+        if (slotIdx > 0) {
+            const prev = this.slots[slotIdx - 1];
+            if (prev && prev.fruitNode.active) {
+                Tween.stopAllByTarget(prev.fruitNode);
+                prev.fruitNode.setPosition(-5, 0, 0);
+                prev.fruitNode.setScale(0.92, 1.08, 1);
+                prev.fruitNode.angle = 4;
+                tween(prev.fruitNode)
+                    .to(
+                        0.055,
+                        { position: new Vec3(1.5, 0, 0), scale: new Vec3(1.03, 0.97, 1), angle: -1.5 },
+                        { easing: 'quadOut' },
+                    )
+                    .to(
+                        0.055,
+                        { position: new Vec3(0, 0, 0), scale: new Vec3(1, 1, 1), angle: 0 },
+                        { easing: 'quadOut' },
+                    )
+                    .start();
+            }
         }
+
+        const center = this.worldToFx(slot.node);
+        const baseAngle = slotIdx % 2 === 0 ? 0.35 : 0.7;
+        this.spawnJuiceBurst(center, fruit, 5, baseAngle, 46, 14, 15, 0.26);
     }
 
     private animateObstacleBonk(cellIdx: number): void {
@@ -1572,6 +1666,7 @@ export class GameApp extends Component {
             const slot = this.slots[n];
             if (!slot) continue;
             Tween.stopAllByTarget(slot.fruitNode);
+            slot.fruitNode.setPosition(0, 0, 0);
             slot.fruitNode.angle = 0;
             tween(slot.fruitNode)
                 .to(0.08, { scale: new Vec3(1.25, 1.25, 1) })

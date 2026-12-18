@@ -23,7 +23,8 @@ const v1Key = 'yichuandaodi_save_v1';
 const v2Key = 'yichuandaodi_save_v2';
 const v3Key = 'yichuandaodi_save_v3';
 const v4Key = 'yichuandaodi_save_v4';
-const key = 'yichuandaodi_save_v5';
+const v5Key = 'yichuandaodi_save_v5';
+const key = 'yichuandaodi_save_v6';
 const FINAL_IDX = LEVEL_COUNT - 1;
 
 function memory(values = {}) {
@@ -128,7 +129,7 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.equal(load(memory({ [key]: 'null' })).resume, null);
     assert.equal(load(memory({ [key]: '[]' })).currentLevel, 0);
 
-    // v2 migration clamps out-of-range level indices to the new 70-level cap.
+    // v2 migration clamps out-of-range level indices to the current level cap.
     const oldSave = { currentLevel: 130, unlockedLevel: 145, soundEnabled: false, bestMoves: { 0: 6, 1: 6, 130: 8 } };
     const oldStore = memory({ [v2Key]: JSON.stringify(oldSave) });
     const migrated = new SaveManager(oldStore);
@@ -207,7 +208,28 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.ok(v4Store.getItem(v4Key)); // v4 key kept intact for rollback
     assert.equal(new SaveManager(v4Store).migrated, false);
 
-    // Finish final level (Lv 70) check
+    // v5 -> v6 (70 -> 50 levels): clamps progress to the new final level and keeps only Lv 1 bestMoves.
+    const v5Save = {
+        currentLevel: 62,
+        unlockedLevel: 65,
+        soundEnabled: false,
+        language: 'en',
+        bestMoves: { 0: 6, 12: 8, 62: 10 },
+        resume: { level: 62, board: 'S'.repeat(36), stack: '', history: [] },
+    };
+    const v5Store = memory({ [v5Key]: JSON.stringify(v5Save) });
+    const v5Mig = new SaveManager(v5Store);
+    assert.ok(v5Mig.migrated);
+    assert.equal(v5Mig.data.currentLevel, FINAL_IDX);
+    assert.equal(v5Mig.data.unlockedLevel, FINAL_IDX);
+    assert.equal(v5Mig.data.soundEnabled, false);
+    assert.equal(v5Mig.data.language, 'en');
+    assert.deepEqual(v5Mig.data.bestMoves, { 0: 6 });
+    assert.equal(v5Mig.data.resume, null);
+    assert.equal(v5Store.getItem(v5Key), JSON.stringify(v5Save)); // v5 key kept intact for rollback
+    assert.equal(new SaveManager(v5Store).migrated, false);
+
+    // Finish final level check
     const final = migrated.sessionForLevel(FINAL_IDX);
     while (final.status === 'playing') assert.ok(final.play(final.hint()));
     assert.equal(final.status, 'won');
@@ -320,8 +342,8 @@ assert.equal(load(storage).unlockedLevel, 4);
 
 // Verify 3-star evaluation & chapter helpers
 {
-    assert.equal(LEVEL_COUNT, 70);
-    assert.equal(CHAPTER_COUNT, 7);
+    assert.equal(LEVEL_COUNT, 50);
+    assert.equal(CHAPTER_COUNT, 5);
     assert.equal(CHAPTER_SIZE, 10);
     assert.equal(computeStars(6, 6), 3);
     assert.equal(computeStars(7, 6), 2);
@@ -337,9 +359,9 @@ assert.equal(load(storage).unlockedLevel, 4);
     assert.equal(getChapterIndex(0), 0);
     assert.equal(getChapterIndex(9), 0);
     assert.equal(getChapterIndex(10), 1);
-    assert.equal(getChapterIndex(69), 6);
+    assert.equal(getChapterIndex(49), 4);
     assert.deepEqual(getChapterRange(0), { start: 0, end: 10 });
-    assert.deepEqual(getChapterRange(6), { start: 60, end: 70 });
+    assert.deepEqual(getChapterRange(4), { start: 40, end: 50 });
     for (let ch = 0; ch < CHAPTER_COUNT; ch++) {
         assert.ok(getChapterName(ch, 'zh').length > 0);
         assert.ok(getChapterName(ch, 'en').length > 0);
@@ -448,8 +470,8 @@ const {
     for (const m of lv1Mid) assert.ok(g1.play(m));
     assert.equal(g1.status, 'won');
 
-    // Verify SolutionCatalog & replay across Classic Ch2 (Lv 11), Shaped (Lv 21), Blocker (Lv 31), and Finale (Lv 70).
-    for (const lvIdx of [10, 20, 30, 69]) {
+    // Verify SolutionCatalog & replay across Classic (Lv 10), Shaped (Lv 11), Blocker (Lv 21), Combo (Lv 30), and Finale (Lv 50).
+    for (const lvIdx of [9, 10, 20, 29, 49]) {
         const b = getLevelBoard(lvIdx);
         const sol = buildLevelSolutions(b);
         assert.ok(sol.totalWays > 0, `Expected winning ways for level ${lvIdx + 1}`);
@@ -489,14 +511,14 @@ const {
     assert.equal(getStrings('zh').appName, '一串到底');
     assert.equal(LEVEL_TIPS.length, CAMPAIGN.length);
     assert.equal(LEVEL_TIPS_EN.length, CAMPAIGN.length);
-    for (const idx of [0, 20, 30]) {
+    for (const idx of [0, 10, 20]) {
         assert.ok(ONBOARDING_TIPS[idx]);
         assert.ok(getLevelTip(idx, 'en').length > 0);
         assert.ok(getLevelTip(idx, 'zh').length > 0);
     }
-    assert.equal(ONBOARDING_TIPS[10], undefined);
-    assert.equal(getLevelTip(10, 'en'), '');
-    assert.equal(getLevelTip(10, 'zh'), '');
+    assert.equal(ONBOARDING_TIPS[30], undefined);
+    assert.equal(getLevelTip(30, 'en'), '');
+    assert.equal(getLevelTip(30, 'zh'), '');
     assert.equal(getLevelTip(1, 'en'), '');
     assert.equal(getLevelTip(1, 'zh'), '');
     assert.equal(engine.describeMove(0, 'en'), 'Row 1 →');
@@ -561,4 +583,4 @@ const {
     });
 }
 
-console.log('Core gameplay, shaped trays, wooden obstacles, 70-level chapters, 3-star rating, resume, undo, rescue, i18n, platform, v1-v4->v5 migration, and solution catalog checks passed.');
+console.log('Core gameplay, shaped trays, wooden obstacles, 50-level chapters, 3-star rating, resume, undo, rescue, i18n, platform, v1-v5->v6 migration, and solution catalog checks passed.');
