@@ -583,4 +583,123 @@ const {
     });
 }
 
-console.log('Core gameplay, shaped trays, wooden obstacles, 50-level chapters, 3-star rating, resume, undo, rescue, i18n, platform, v1-v5->v6 migration, and solution catalog checks passed.');
+// ==================== Monetization policy (interstitial pacing, rewarded caps, remove_ads) ====================
+{
+    const {
+        InterstitialPacer,
+        RemoveAdsEntitlement,
+        RewardedUsageTracker,
+        rewardedOutcomeGrants,
+    } = await import('../assets/scripts/platform/AdPolicy.ts');
+    const { APP_CONFIG } = await import('../assets/scripts/platform/AppConfig.ts');
+
+    const S = 1000;
+    const T0 = 1_000_000;
+    // Level index 10 = Lv. 11 (first level of chapter 2).
+    const ready = (pacer, now) => pacer.shouldShow(now, 10, false);
+
+    // Config sanity
+    assert.equal(APP_CONFIG.INTERSTITIAL.FREE_LEVEL_COUNT, 10);
+    assert.equal(APP_CONFIG.INTERSTITIAL.LAUNCH_GRACE_MS, 60 * S);
+    assert.equal(APP_CONFIG.INTERSTITIAL.MIN_INTERVAL_MS, 120 * S);
+    assert.equal(APP_CONFIG.INTERSTITIAL.MIN_COMPLETED_LEVELS, 3);
+    assert.equal(APP_CONFIG.INTERSTITIAL.LEVELS_AFTER_REWARDED, 2);
+    assert.equal(APP_CONFIG.BILLING.REMOVE_ADS_PRODUCT_ID, 'remove_ads');
+
+    // Needs >= 3 completed levels, and chapter 1 (levels 1-10) never shows.
+    {
+        const p = new InterstitialPacer(T0);
+        p.noteLevelWon(); p.noteLevelWon();
+        assert.equal(ready(p, T0 + 300 * S), false, 'only 2 completed levels');
+        p.noteLevelWon();
+        assert.equal(ready(p, T0 + 300 * S), true, '3 completed levels');
+        for (let lvl = 0; lvl < 10; lvl++) assert.equal(p.shouldShow(T0 + 300 * S, lvl, false), false, 'chapter 1 blocked');
+        assert.equal(p.shouldShow(T0 + 300 * S, 10, true), false, 'remove_ads blocks');
+        assert.equal(p.shouldShow(T0 + 300 * S, 10, false, false), false, 'interstitial disabled');
+    }
+
+    // Launch grace: no interstitial in the first 60 s.
+    {
+        const p = new InterstitialPacer(T0);
+        for (let i = 0; i < 5; i++) p.noteLevelWon();
+        assert.equal(ready(p, T0 + 59 * S), false);
+        assert.equal(ready(p, T0 + 60 * S), true);
+    }
+
+    // After an interstitial: >= 120 s AND >= 3 completed levels.
+    {
+        const p = new InterstitialPacer(T0);
+        for (let i = 0; i < 3; i++) p.noteLevelWon();
+        const shownAt = T0 + 100 * S;
+        assert.equal(ready(p, shownAt), true);
+        p.noteInterstitialShown(shownAt);
+        for (let i = 0; i < 3; i++) p.noteLevelWon();
+        assert.equal(ready(p, shownAt + 119 * S), false, 'interval not elapsed');
+        assert.equal(ready(p, shownAt + 120 * S), true, 'interval elapsed and 3 levels');
+        p.noteInterstitialShown(shownAt + 120 * S);
+        p.noteLevelWon(); p.noteLevelWon();
+        assert.equal(ready(p, shownAt + 600 * S), false, 'only 2 levels since last interstitial');
+        p.noteLevelWon();
+        assert.equal(ready(p, shownAt + 600 * S), true);
+    }
+
+    // Rewarded video resets the cooldown and skips the next 2 completed levels.
+    {
+        const p = new InterstitialPacer(T0);
+        for (let i = 0; i < 4; i++) p.noteLevelWon();
+        const adAt = T0 + 200 * S;
+        assert.equal(ready(p, adAt), true);
+        p.noteRewardedCompleted(adAt);
+        p.noteLevelWon(); p.noteLevelWon();
+        assert.equal(ready(p, adAt + 300 * S), false, 'skip window / level count reset');
+        p.noteLevelWon();
+        assert.equal(ready(p, adAt + 100 * S), false, 'cooldown restarted by rewarded');
+        assert.equal(ready(p, adAt + 120 * S), true);
+    }
+
+    // Rewarded caps
+    {
+        const u = new RewardedUsageTracker();
+        assert.equal(u.hintCapReached(5), false);
+        u.noteAdHint(5); u.noteAdHint(5);
+        assert.equal(u.hintCapReached(5), false);
+        u.noteAdHint(5);
+        assert.equal(u.hintCapReached(5), true, '3 ad hints per level');
+        assert.equal(u.hintCapReached(6), false, 'cap is per level');
+
+        u.startRound(5);
+        assert.equal(u.rescueCapReached(5), false);
+        u.noteAdRescue(5);
+        assert.equal(u.rescueCapReached(5), false);
+        u.noteAdRescue(5);
+        assert.equal(u.rescueCapReached(5), true, '2 ad rescues per round');
+        u.startRound(5);
+        assert.equal(u.rescueCapReached(5), false, 'new round resets rescues');
+        assert.equal(u.hintCapReached(5), true, 'hint cap survives restarts of the level');
+    }
+
+    // Rewarded outcomes: completed or unavailable grants; early close does not.
+    assert.equal(rewardedOutcomeGrants('rewarded'), true);
+    assert.equal(rewardedOutcomeGrants('unavailable'), true);
+    assert.equal(rewardedOutcomeGrants('dismissed'), false);
+
+    // remove_ads entitlement cache
+    {
+        const values = {};
+        const store = memory(values);
+        const e = new RemoveAdsEntitlement(store);
+        assert.equal(e.adsRemoved, false);
+        assert.equal(e.applyQuery({ owned: true, online: true }), true);
+        assert.equal(new RemoveAdsEntitlement(memory(values)).adsRemoved, true, 'cache persisted');
+        assert.equal(e.applyQuery({ owned: false, online: false }), true, 'offline keeps cache');
+        assert.equal(e.applyQuery({ owned: false, online: true }), false, 'online not-owned clears cache');
+        assert.equal(new RemoveAdsEntitlement(memory(values)).adsRemoved, false);
+        e.markOwned();
+        assert.equal(new RemoveAdsEntitlement(memory(values)).adsRemoved, true);
+        assert.equal(values[key], undefined, 'entitlement does not touch the progress save');
+        const corrupt = new RemoveAdsEntitlement(memory({ [APP_CONFIG.BILLING.ENTITLEMENT_STORAGE_KEY]: '{bad' }));
+        assert.equal(corrupt.adsRemoved, false);
+    }
+}
+
+console.log('Core gameplay, shaped trays, wooden obstacles, 50-level chapters, 3-star rating, resume, undo, rescue, i18n, platform, v1-v5->v6 migration, solution catalog, interstitial pacing, rewarded caps, remove_ads entitlement checks passed.');

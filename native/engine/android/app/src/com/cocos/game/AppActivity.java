@@ -50,6 +50,7 @@ public class AppActivity extends CocosActivity {
     private static volatile PlayServicesManager sPlayServicesManager = null;
 
     private PlayServicesManager playServicesManager;
+    private BillingManager billingManager;
 
     public static boolean isDebugBuild() {
         return sIsDebuggable;
@@ -75,6 +76,8 @@ public class AppActivity extends CocosActivity {
         sPlayServicesManager = playServicesManager;
         setupNativeBridge();
         playServicesManager.init();
+        billingManager = new BillingManager(this);
+        billingManager.start();
     }
 
     private void setupNativeBridge() {
@@ -100,6 +103,18 @@ public class AppActivity extends CocosActivity {
                 }
             } else if ("open_url".equals(arg0)) {
                 openExternalUrl(payload);
+            } else if ("interstitial_load".equals(arg0)) {
+                if (playServicesManager != null) {
+                    playServicesManager.loadInterstitialAd();
+                }
+            } else if ("interstitial_show".equals(arg0)) {
+                handleInterstitialShow(payload);
+            } else if ("billing_query".equals(arg0)) {
+                if (billingManager != null) billingManager.handleQuery(payload);
+            } else if ("billing_purchase".equals(arg0)) {
+                if (billingManager != null) billingManager.handlePurchase(payload);
+            } else if ("billing_restore".equals(arg0)) {
+                if (billingManager != null) billingManager.handleRestore(payload);
             }
         });
     }
@@ -129,6 +144,28 @@ public class AppActivity extends CocosActivity {
             final int id = requestId;
             CocosHelper.runOnGameThread(() ->
                 JsbBridge.sendToScript("rewarded_result", "{\"requestId\":" + id + ",\"status\":\"unavailable\"}")
+            );
+        }
+    }
+
+    private void handleInterstitialShow(String payload) {
+        int requestId = 0;
+        String placement = "";
+        try {
+            if (!payload.isEmpty()) {
+                JSONObject obj = new JSONObject(payload);
+                requestId = obj.optInt("requestId", 0);
+                placement = obj.optString("placement", "");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to parse interstitial_show payload: " + t.getMessage());
+        }
+        if (playServicesManager != null) {
+            playServicesManager.showInterstitialAd(requestId, placement);
+        } else {
+            final int id = requestId;
+            CocosHelper.runOnGameThread(() ->
+                JsbBridge.sendToScript("interstitial_result", "{\"requestId\":" + id + ",\"status\":\"unavailable\"}")
             );
         }
     }
@@ -188,6 +225,9 @@ public class AppActivity extends CocosActivity {
     protected void onResume() {
         super.onResume();
         SDKWrapper.shared().onResume();
+        if (billingManager != null) {
+            billingManager.onResume();
+        }
     }
 
     @Override
@@ -201,6 +241,10 @@ public class AppActivity extends CocosActivity {
         super.onDestroy();
         if (sPlayServicesManager == playServicesManager) {
             sPlayServicesManager = null;
+        }
+        if (billingManager != null) {
+            billingManager.destroy();
+            billingManager = null;
         }
         // Workaround in https://stackoverflow.com/questions/16283079/re-launch-of-activity-on-home-button-but-only-the-first-time/16447508
         if (!isTaskRoot()) {

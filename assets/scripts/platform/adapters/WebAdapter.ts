@@ -6,6 +6,10 @@ import type {
     PlatformCapabilities,
     PlatformId,
     RewardedAdOutcome,
+    BillingFlowResult,
+    EntitlementQueryResult,
+    InterstitialOutcome,
+    InterstitialPlacement,
     RewardedAdPlacement,
     SafeAreaRectLike,
 } from '../PlatformTypes';
@@ -103,5 +107,38 @@ export class WebAdapter implements PlatformAdapter {
         } catch {
             // ignore
         }
+    }
+
+    // No interstitials and no store billing on this platform.
+    isInterstitialEnabled(): boolean {
+        return false;
+    }
+
+    preloadInterstitial(): void {
+        // no-op
+    }
+
+    showInterstitial(_placement: InterstitialPlacement): Promise<InterstitialOutcome> {
+        return Promise.resolve('unavailable');
+    }
+
+    isBillingSupported(): boolean {
+        return false;
+    }
+
+    queryRemoveAdsEntitlement(): Promise<EntitlementQueryResult> {
+        return Promise.resolve({ owned: false, online: false });
+    }
+
+    purchaseRemoveAds(): Promise<BillingFlowResult> {
+        return Promise.resolve({ status: 'unavailable', owned: false });
+    }
+
+    restorePurchases(): Promise<BillingFlowResult> {
+        return Promise.resolve({ status: 'unavailable', owned: false });
+    }
+
+    onEntitlementChange(_listener: (result: EntitlementQueryResult) => void): void {
+        // no-op
     }
 }

@@ -55,7 +55,14 @@ import {
     randomIntInRange,
     SolutionBuilder,
 } from './core/SolutionCatalog';
-import { shouldUseRewardedAdForHint } from './platform/AppConfig';
+import { APP_CONFIG, shouldUseRewardedAdForHint } from './platform/AppConfig';
+import {
+    InterstitialPacer,
+    RemoveAdsEntitlement,
+    RewardedUsageTracker,
+    rewardedOutcomeGrants,
+} from './platform/AdPolicy';
+import type { InterstitialTrigger } from './platform/AdPolicy';
 import { AudioManager } from './platform/AudioManager';
 import { Platform } from './platform/Platform';
 import { AssetLoader } from './view/AssetLoader';
@@ -191,6 +198,13 @@ export class GameApp extends Component {
     private tipTimerToken = 0;
     private unsubNativeState: (() => void) | null = null;
 
+    // Monetization: interstitial pacing, rewarded caps, remove_ads entitlement
+    private readonly interstitialPacer = new InterstitialPacer(Date.now());
+    private readonly rewardedUsage = new RewardedUsageTracker();
+    private entitlement: RemoveAdsEntitlement | null = null;
+    private purchaseBusy = false;
+    private purchaseFeedback = '';
+
     // Debug mode state (enabled in Cocos DEBUG builds or Android assembleDebug APKs)
     private debugMode = false;
     private debugInfoLabel: Label | null = null;
@@ -223,6 +237,11 @@ export class GameApp extends Component {
         Platform.init();
         this.debugMode = DEBUG || Platform.isDebugBuild();
         this.saves = new SaveManager(sys.localStorage);
+        this.entitlement = new RemoveAdsEntitlement(sys.localStorage);
+        Platform.onEntitlementChange((result) => {
+            if (!this.isValid || !this.entitlement) return;
+            this.applyEntitlementQuery(result);
+        });
         const save = this.saves.data;
         this.lang = save.language ?? detectSystemLang(sys.languageCode);
         this.audio = new AudioManager(this.node, save.soundEnabled);
@@ -235,6 +254,7 @@ export class GameApp extends Component {
 
         view.on('canvas-resize', this.updateResponsiveLayout, this);
         game.on(Game.EVENT_HIDE, this.onAppHide, this);
+        game.on(Game.EVENT_SHOW, this.onAppShow, this);
         input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
         this.unsubNativeState = Platform.onStateChange(() => {
             if (!this.isValid) return;
@@ -256,6 +276,8 @@ export class GameApp extends Component {
         this.renderAll();
         if (this.debugMode) this.scheduleDebugAnalysis();
         if (this.saves.migrated) this.showLevelPicker(true);
+        void this.syncRemoveAdsEntitlement();
+        this.preloadInterstitialIfAllowed();
     }
 
     update(): void {
@@ -281,6 +303,7 @@ export class GameApp extends Component {
         }
         view.off('canvas-resize', this.updateResponsiveLayout, this);
         game.off(Game.EVENT_HIDE, this.onAppHide, this);
+        game.off(Game.EVENT_SHOW, this.onAppShow, this);
         input.off(Input.EventType.KEY_DOWN, this.onKeyDown, this);
     }
 
@@ -288,6 +311,130 @@ export class GameApp extends Component {
         this.gestureTouchId = -1;
         this.gestureStart = null;
         this.saves.flush();
+    }
+
+    private onAppShow(): void {
+        // Native also re-queries Google Play on resume; this covers the JS side if that event is missed.
+        void this.syncRemoveAdsEntitlement();
+    }
+
+    // ==================== MONETIZATION ====================
+
+    private get adsRemoved(): boolean {
+        return this.entitlement?.adsRemoved ?? false;
+    }
+
+    private applyEntitlementQuery(result: { owned: boolean; online: boolean }): void {
+        if (!this.entitlement) return;
+        const before = this.entitlement.adsRemoved;
+        const after = this.entitlement.applyQuery(result);
+        if (before !== after) this.onEntitlementUpdated();
+    }
+
+    private onEntitlementUpdated(): void {
+        if (this.session) this.renderAll();
+        if (this.helpDialogOpen && this.dialogOpen) this.showHelpDialog(false);
+        this.preloadInterstitialIfAllowed();
+    }
+
+    private async syncRemoveAdsEntitlement(): Promise<void> {
+        if (!Platform.isBillingSupported() || !this.entitlement) return;
+        const result = await Platform.queryRemoveAdsEntitlement();
+        if (!this.isValid) return;
+        this.applyEntitlementQuery(result);
+    }
+
+    private preloadInterstitialIfAllowed(): void {
+        if (!Platform.isInterstitialEnabled() || this.adsRemoved) return;
+        Platform.preloadInterstitial();
+    }
+
+    /** Hint requires a rewarded video unless free level, purchased, or the per-level ad cap is reached. */
+    private hintNeedsAd(): boolean {
+        if (this.adsRemoved) return false;
+        if (this.rewardedUsage.hintCapReached(this.level)) return false;
+        return this.usesRewardedAd();
+    }
+
+    /** Rescue on the fail dialog requires a rewarded video unless purchased or the per-round cap is reached. */
+    private rescueNeedsAd(): boolean {
+        if (this.adsRemoved) return false;
+        if (this.rewardedUsage.rescueCapReached(this.level)) return false;
+        return Platform.isRewardedAdEnabled();
+    }
+
+    private async maybeShowInterstitial(trigger: InterstitialTrigger, finishedLevel: number): Promise<void> {
+        const adsRemoved = this.adsRemoved;
+        if (!this.interstitialPacer.shouldShow(Date.now(), finishedLevel, adsRemoved, Platform.isInterstitialEnabled())) {
+            return;
+        }
+        this.adShowing = true;
+        this.renderAll();
+        const outcome = await Platform.showInterstitial(trigger);
+        if (outcome === 'shown') {
+            this.interstitialPacer.noteInterstitialShown(Date.now());
+        }
+        if (!this.isValid) return;
+        this.adShowing = false;
+        this.preloadInterstitialIfAllowed();
+    }
+
+    private setPurchaseFeedback(text: string): void {
+        this.purchaseFeedback = text;
+        this.showTransientTip(text, 2.5);
+        if (this.helpDialogOpen && this.dialogOpen) this.showHelpDialog(false);
+    }
+
+    private async purchaseRemoveAds(): Promise<void> {
+        if (this.purchaseBusy || this.adsRemoved) return;
+        this.purchaseBusy = true;
+        this.purchaseFeedback = '';
+        Platform.haptic('light');
+        const result = await Platform.purchaseRemoveAds();
+        this.purchaseBusy = false;
+        if (!this.isValid) return;
+        if (result.owned || result.status === 'purchased' || result.status === 'already_owned') {
+            this.entitlement?.markOwned();
+            Platform.logEvent('iap_remove_ads_purchased', { status: result.status });
+            this.onEntitlementUpdated();
+            this.setPurchaseFeedback(this.t.tipPurchaseSuccess);
+            return;
+        }
+        Platform.logEvent('iap_remove_ads_purchase_failed', { status: result.status });
+        const tip =
+            result.status === 'cancelled'
+                ? this.t.tipPurchaseCancelled
+                : result.status === 'pending'
+                  ? this.t.tipPurchasePending
+                  : result.status === 'unavailable'
+                    ? this.t.tipStoreUnavailable
+                    : this.t.tipPurchaseFailed;
+        this.setPurchaseFeedback(tip);
+    }
+
+    private async restoreRemoveAds(): Promise<void> {
+        if (this.purchaseBusy) return;
+        this.purchaseBusy = true;
+        this.purchaseFeedback = '';
+        Platform.haptic('light');
+        const result = await Platform.restorePurchases();
+        this.purchaseBusy = false;
+        if (!this.isValid) return;
+        if (result.owned || result.status === 'restored') {
+            this.entitlement?.markOwned();
+            Platform.logEvent('iap_restore_result', { owned: 1 });
+            this.onEntitlementUpdated();
+            this.setPurchaseFeedback(this.t.tipPurchaseRestored);
+            return;
+        }
+        Platform.logEvent('iap_restore_result', { owned: 0 });
+        if (result.status === 'not_owned') {
+            // An online restore that finds nothing means the purchase is not owned.
+            this.applyEntitlementQuery({ owned: false, online: true });
+            this.setPurchaseFeedback(this.t.tipNothingToRestore);
+        } else {
+            this.setPurchaseFeedback(this.t.tipStoreUnavailable);
+        }
     }
 
     private onKeyDown(e: EventKeyboard): void {
@@ -969,6 +1116,7 @@ export class GameApp extends Component {
         if (!next) return;
         this.stopAutoPlay();
         this.session = next;
+        this.rewardedUsage.startRound(levelIdx);
         this.saves.commit(this.session);
         Platform.logEvent('level_start', {
             level: this.session.level + 1,
@@ -1007,7 +1155,7 @@ export class GameApp extends Component {
 
     private onHintPressed(): void {
         if (this.busy || this.adShowing || this.autoPlaying) return;
-        if (!this.usesRewardedAd()) {
+        if (!this.hintNeedsAd()) {
             this.revealHint(false);
             return;
         }
@@ -1039,8 +1187,16 @@ export class GameApp extends Component {
         this.adShowing = false;
         this.renderAll();
 
-        if (outcome === 'rewarded') {
+        if (rewardedOutcomeGrants(outcome)) {
+            if (outcome === 'rewarded') {
+                this.rewardedUsage.noteAdHint(this.level);
+                this.interstitialPacer.noteRewardedCompleted(Date.now());
+            } else {
+                // Ad unavailable / failed to load / offline: grant the hint anyway.
+                Platform.logEvent('ad_rewarded_fallback_grant', { placement: 'hint', level: this.level + 1 });
+            }
             this.revealHint(true);
+            if (outcome === 'unavailable') this.showTransientTip(this.t.tipAdFallbackGranted, 2.2);
         } else if (outcome === 'dismissed') {
             this.showTransientTip(this.t.tipAdDismissed, 2.5);
             Platform.haptic('error');
@@ -1095,6 +1251,11 @@ export class GameApp extends Component {
 
     private async onRescuePressed(): Promise<void> {
         if (this.busy || this.adShowing || this.autoPlaying) return;
+        if (!this.rescueNeedsAd()) {
+            // Purchased remove_ads or per-round ad cap reached: rescue directly.
+            this.applyRescue(false, false);
+            return;
+        }
         this.adShowing = true;
         this.renderAll();
         this.setTip(this.t.tipAdLoading);
@@ -1102,22 +1263,16 @@ export class GameApp extends Component {
         if (!this.isValid) return;
         this.adShowing = false;
 
-        if (outcome === 'rewarded') {
-            const rescued = this.session.rescue();
-            if (rescued) {
-                this.saves.commit(this.session);
-                this.guide = rescued.nextMove;
-                this.renderAll();
-                this.highlightMove(this.guide);
-                this.showTransientTip(this.t.tipRescued, 2.4);
-                this.audio.playHint();
-                Platform.haptic('success');
-                Platform.logEvent('rescue_used', {
-                    level: this.level + 1,
-                    steps_rewound: rescued.stepsRewound,
-                });
-                return;
+        if (rewardedOutcomeGrants(outcome)) {
+            if (outcome === 'rewarded') {
+                this.rewardedUsage.noteAdRescue(this.level);
+                this.interstitialPacer.noteRewardedCompleted(Date.now());
+            } else {
+                // Ad unavailable / failed to load / offline: grant the rescue anyway.
+                Platform.logEvent('ad_rewarded_fallback_grant', { placement: 'rescue', level: this.level + 1 });
             }
+            if (this.applyRescue(true, outcome === 'unavailable')) return;
+            return;
         }
 
         this.renderAll();
@@ -1130,6 +1285,30 @@ export class GameApp extends Component {
         if (this.session.status === 'lost') {
             this.showLossDialog();
         }
+    }
+
+    /** Perform the rescue rewind. Returns true when a rescue was applied. */
+    private applyRescue(viaAd: boolean, fallback: boolean): boolean {
+        const rescued = this.session.rescue();
+        if (rescued) {
+            this.saves.commit(this.session);
+            this.guide = rescued.nextMove;
+            this.renderAll();
+            this.highlightMove(this.guide);
+            this.showTransientTip(fallback ? this.t.tipAdFallbackGranted : this.t.tipRescued, 2.4);
+            this.audio.playHint();
+            Platform.haptic('success');
+            Platform.logEvent('rescue_used', {
+                level: this.level + 1,
+                via_ad: viaAd && !fallback ? 1 : 0,
+                steps_rewound: rescued.stepsRewound,
+            });
+            return true;
+        }
+        this.renderAll();
+        this.showTransientTip(this.t.tipHintDeadEnd, 2.5);
+        if (this.session.status === 'lost') this.showLossDialog();
+        return false;
     }
 
     private renderAll(): void {
@@ -1187,7 +1366,7 @@ export class GameApp extends Component {
         this.setToolDisabled(this.undoBtn, this.session.steps === 0 || locked);
         this.setToolDisabled(this.resetBtn, locked);
         this.setToolDisabled(this.hintBtn, locked);
-        this.hintAdBadge.active = this.usesRewardedAd();
+        this.hintAdBadge.active = this.hintNeedsAd();
 
         const minSteps = getLevelMinSteps(this.level);
         if (this.level === 0 && this.session.steps === 0) {
@@ -1407,17 +1586,18 @@ export class GameApp extends Component {
                 min_steps: minSteps,
                 stars,
             });
+            this.interstitialPacer.noteLevelWon();
             this.showWinDialog({
                 title: last ? this.t.winTitleLast : this.t.winTitle,
                 message: this.t.winMessage(this.level + 1, this.session.steps, best),
                 stars,
                 minSteps,
                 buttons: [
-                    { label: this.t.winReplay, primary: false, onClick: () => this.restartCurrentLevel() },
+                    { label: this.t.winReplay, primary: false, onClick: () => void this.afterRoundEnd('win_replay') },
                     {
                         label: last ? this.t.winSelectLevel : this.t.winNext,
                         primary: true,
-                        onClick: () => this.continueAfterWin(),
+                        onClick: () => void this.afterRoundEnd('win_next'),
                     },
                 ],
             });
@@ -1804,6 +1984,19 @@ export class GameApp extends Component {
         });
     }
 
+    /** After 下一关 / 重玩 on the win dialog or 重来 on the fail dialog: maybe show an interstitial, then start. */
+    private async afterRoundEnd(trigger: InterstitialTrigger): Promise<void> {
+        if (this.adShowing) return;
+        const finishedLevel = this.level;
+        await this.maybeShowInterstitial(trigger, finishedLevel);
+        if (!this.isValid) return;
+        if (trigger === 'win_next') {
+            this.continueAfterWin();
+        } else {
+            this.restartCurrentLevel();
+        }
+    }
+
     private continueAfterWin(): void {
         const last = this.level === LEVEL_COUNT - 1;
         this.startLevel(this.saves.data.currentLevel);
@@ -1943,12 +2136,17 @@ export class GameApp extends Component {
 
     private showLossDialog(): void {
         const title = this.stack.length >= MAX_STACK ? this.t.lossTitleFull : this.t.lossTitleClose;
-        if (!this.usesRewardedAd()) {
+        const offerRescue = this.level >= APP_CONFIG.FREE_HINT_LEVEL_COUNT && Platform.isRewardedAdEnabled();
+        const restartAfterFail = () =>
+            APP_CONFIG.INTERSTITIAL.SHOW_ON_FAIL_RESTART
+                ? void this.afterRoundEnd('loss_restart')
+                : this.restartCurrentLevel();
+        if (!offerRescue) {
             this.showDialog(
                 title,
                 this.t.lossMessageSimple,
                 [
-                    { label: this.t.lossRestart, primary: false, onClick: () => this.restartCurrentLevel() },
+                    { label: this.t.lossRestart, primary: false, onClick: restartAfterFail },
                     { label: this.t.lossUndo, primary: true, onClick: () => this.undoMove() },
                 ],
                 'B',
@@ -1983,7 +2181,7 @@ export class GameApp extends Component {
         });
 
         createLabel('Message', this.dialogCard, {
-            text: this.t.lossMessageRescue,
+            text: this.rescueNeedsAd() ? this.t.lossMessageRescue : this.t.lossMessageSimple,
             size: 29,
             color: '#713621',
             bold: false,
@@ -2001,7 +2199,7 @@ export class GameApp extends Component {
         const rescueBtn = createUINode('RescueAdBtn', this.dialogCard, rescueBtnW, 96, 0, rescueBtnY);
         drawActionButton(rescueBtn, rescueBtnW, true);
         createLabel('Text', rescueBtn, {
-            text: this.t.lossWatchAdRescue,
+            text: this.rescueNeedsAd() ? this.t.lossWatchAdRescue : this.t.lossRescueFree,
             size: 35,
             color: '#ffffff',
             w: rescueBtnW - 36,
@@ -2017,7 +2215,7 @@ export class GameApp extends Component {
         const subY = -cardH * 0.5 + 84;
         const subW = 286;
         const subButtons = [
-            { id: 'RestartBtn', label: this.t.lossRestart, x: -155, onClick: () => this.restartCurrentLevel() },
+            { id: 'RestartBtn', label: this.t.lossRestart, x: -155, onClick: restartAfterFail },
             { id: 'UndoDialogBtn', label: this.t.lossUndo, x: 155, onClick: () => this.undoMove() },
         ];
         for (const sb of subButtons) {
@@ -2054,8 +2252,9 @@ export class GameApp extends Component {
     private showHelpDialog(animate = true): void {
         const showPrivacyPolicy = Platform.capabilities.privacyPolicyMode !== 'none';
         const showPrivacyOptions = Platform.isPrivacyOptionsRequired();
+        const showStore = Platform.isBillingSupported();
         const cardW = 716;
-        const cardH = 980;
+        const cardH = showStore ? 1080 : 980;
         this.prepareDialog(cardW, cardH, 60);
         this.helpDialogOpen = true;
 
@@ -2099,7 +2298,7 @@ export class GameApp extends Component {
         msgLabel.verticalAlign = Label.VerticalAlign.TOP;
 
         // Language toggle row
-        const langRowY = -cardH * 0.5 + 278;
+        const langRowY = -cardH * 0.5 + (showStore ? 378 : 278);
         createLabel('LangLabel', this.dialogCard, {
             text: this.t.settingsLanguage,
             size: 28,
@@ -2143,6 +2342,58 @@ export class GameApp extends Component {
                     this.showHelpDialog(false);
                 }
             });
+        }
+
+        // Remove ads (one-time purchase) + restore purchases (Google Play Billing)
+        if (showStore) {
+            const storeY = -cardH * 0.5 + 290;
+            const storeBtnW = 286;
+            const owned = this.adsRemoved;
+            const storeButtons: Array<{ id: string; label: string; x: number; primary: boolean; onClick: () => void }> = [];
+            if (!owned) {
+                storeButtons.push({
+                    id: 'RemoveAdsBtn',
+                    label: this.t.settingsRemoveAds,
+                    x: -152,
+                    primary: true,
+                    onClick: () => void this.purchaseRemoveAds(),
+                });
+            }
+            storeButtons.push({
+                id: 'RestorePurchasesBtn',
+                label: this.t.settingsRestorePurchases,
+                x: owned ? 0 : 152,
+                primary: false,
+                onClick: () => void this.restoreRemoveAds(),
+            });
+            for (const sb of storeButtons) {
+                const btn = createUINode(sb.id, this.dialogCard, storeBtnW, 68, sb.x, storeY);
+                drawPanel(btn, sb.primary ? {
+                    w: storeBtnW, h: 68, r: 28, borderWidth: 3,
+                    fill: '#ff6546', border: '#cb4633', bottomShadow: '#b63e2a', bottomShadowH: 5,
+                } : {
+                    w: storeBtnW, h: 68, r: 28, borderWidth: 3,
+                    fill: '#fff1cb', border: '#d09257', bottomShadow: '#ba7440', bottomShadowH: 5,
+                });
+                createLabel('Text', btn, {
+                    text: sb.label, size: 27, color: sb.primary ? '#ffffff' : '#713621', w: storeBtnW - 24, h: 44, shrink: true,
+                });
+                this.bindPress(btn, () => {
+                    if (this.purchaseBusy) return;
+                    sb.onClick();
+                });
+            }
+            if (this.purchaseFeedback) {
+                createLabel('PurchaseFeedback', this.dialogCard, {
+                    text: this.purchaseFeedback,
+                    size: 23,
+                    color: '#9a540e',
+                    w: cardW - 100,
+                    h: 30,
+                    y: -cardH * 0.5 + 239,
+                    shrink: true,
+                });
+            }
         }
 
         // Privacy Policy (+ UMP Privacy Settings when required)

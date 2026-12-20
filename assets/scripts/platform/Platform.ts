@@ -1,6 +1,10 @@
 import { ANDROID, IOS, WECHAT } from 'cc/env';
 import type {
+    BillingFlowResult,
+    EntitlementQueryResult,
     HapticStyle,
+    InterstitialOutcome,
+    InterstitialPlacement,
     PlatformAdapter,
     PlatformCapabilities,
     PlatformId,
@@ -124,13 +128,55 @@ export class Platform {
         this.getAdapter().openUrl(url);
     }
 
+    static isInterstitialEnabled(): boolean {
+        return this.getAdapter().isInterstitialEnabled();
+    }
+
+    static preloadInterstitial(): void {
+        this.getAdapter().preloadInterstitial();
+    }
+
+    static showInterstitial(placement: InterstitialPlacement): Promise<InterstitialOutcome> {
+        this.init();
+        return this.getAdapter().showInterstitial(placement);
+    }
+
+    static isBillingSupported(): boolean {
+        return this.getAdapter().isBillingSupported();
+    }
+
+    static queryRemoveAdsEntitlement(): Promise<EntitlementQueryResult> {
+        this.init();
+        return this.getAdapter().queryRemoveAdsEntitlement();
+    }
+
+    static purchaseRemoveAds(): Promise<BillingFlowResult> {
+        this.init();
+        return this.getAdapter().purchaseRemoveAds();
+    }
+
+    static restorePurchases(): Promise<BillingFlowResult> {
+        this.init();
+        return this.getAdapter().restorePurchases();
+    }
+
+    /** Unsolicited remove_ads ownership updates pushed by the native store (launch / resume sync). */
+    static onEntitlementChange(listener: (result: EntitlementQueryResult) => void): void {
+        this.getAdapter().onEntitlementChange(listener);
+    }
+
     static share(title?: string): void {
         this.getAdapter().share?.(title);
     }
 }
 
 export type {
+    BillingFlowResult,
+    BillingFlowStatus,
+    EntitlementQueryResult,
     HapticStyle,
+    InterstitialOutcome,
+    InterstitialPlacement,
     PlatformAdapter,
     PlatformCapabilities,
     PlatformId,

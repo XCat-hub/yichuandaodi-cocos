@@ -4,8 +4,9 @@
         Google Mobile Ads (AdMob) Configuration.
         Currently configured with Google's official TEST IDs so you can verify ads immediately.
         Before uploading a production build to Google Play, replace both values with your
-        real AdMob App ID and Rewarded Ad Unit ID from https://admob.google.com/
+        real AdMob App ID, Rewarded Ad Unit ID and Interstitial Ad Unit ID from https://admob.google.com/
     -->
     <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
     <string name="admob_rewarded_ad_unit_id" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
+    <string name="admob_interstitial_ad_unit_id" translatable="false">ca-app-pub-3940256099942544/1033173712</string>
 </resources>

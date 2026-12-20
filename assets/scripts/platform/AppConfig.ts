@@ -12,6 +12,45 @@ export const APP_CONFIG = {
     /** Timeout (ms) waiting for a rewarded ad callback before unlocking UI safely. */
     REWARDED_AD_TIMEOUT_MS: 90_000,
 
+    /** Rewarded video usage caps (Google Play ads + remove_ads plan). */
+    REWARDED: {
+        /** Ad-based hints per level; once reached, further hints on that level are free. */
+        MAX_AD_HINTS_PER_LEVEL: 3,
+        /** Ad-based rescues per round (attempt); once reached, further rescues in that round are free. */
+        MAX_AD_RESCUES_PER_ROUND: 2,
+    },
+
+    /** Interstitial pacing (Google Play). */
+    INTERSTITIAL: {
+        /** Master switch for interstitial ads. */
+        ENABLED: true,
+        /** No interstitials while the just-finished level is within the first N levels (chapter 1 = levels 1-10). */
+        FREE_LEVEL_COUNT: 10,
+        /** No interstitial during the first N ms after launch. */
+        LAUNCH_GRACE_MS: 60_000,
+        /** Minimum time since the previous interstitial (or completed rewarded video). */
+        MIN_INTERVAL_MS: 120_000,
+        /** Minimum completed levels since the previous interstitial (or completed rewarded video). */
+        MIN_COMPLETED_LEVELS: 3,
+        /** Levels completed after a rewarded video during which no interstitial is shown. */
+        LEVELS_AFTER_REWARDED: 2,
+        /** Also show interstitials after tapping 重来 / Restart on the fail dialog. */
+        SHOW_ON_FAIL_RESTART: true,
+        /** Timeout (ms) waiting for an interstitial callback before continuing to the next round. */
+        TIMEOUT_MS: 120_000,
+    },
+
+    /** Google Play Billing one-time product that removes ads. */
+    BILLING: {
+        REMOVE_ADS_PRODUCT_ID: 'remove_ads',
+        /** Local cache key for the remove_ads entitlement (kept separate from the progress save). */
+        ENTITLEMENT_STORAGE_KEY: 'yichuandaodi_remove_ads_v1',
+        /** Timeout (ms) waiting for a purchase / restore callback. */
+        TIMEOUT_MS: 300_000,
+        /** Timeout (ms) waiting for an entitlement query. */
+        QUERY_TIMEOUT_MS: 20_000,
+    },
+
     /** WeChat Mini Game JS-side configuration. */
     WECHAT: {
         /**

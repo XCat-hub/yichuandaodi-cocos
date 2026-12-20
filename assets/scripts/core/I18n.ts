@@ -67,6 +67,19 @@ export interface I18nStrings {
     privacyPolicy: string;
     privacyOptions: string;
 
+    // Monetization (remove_ads purchase, restore, ad fallback)
+    settingsRemoveAds: string;
+    settingsRestorePurchases: string;
+    lossRescueFree: string;
+    tipAdFallbackGranted: string;
+    tipPurchaseSuccess: string;
+    tipPurchaseRestored: string;
+    tipNothingToRestore: string;
+    tipPurchaseCancelled: string;
+    tipPurchasePending: string;
+    tipPurchaseFailed: string;
+    tipStoreUnavailable: string;
+
     // Level picker
     pickerTitle: string;
     pickerHintUpgraded: (total: number) => string;
@@ -159,6 +172,18 @@ const EN: I18nStrings = {
     settingsLanguage: 'Language',
     privacyPolicy: 'Privacy Policy',
     privacyOptions: 'Privacy Settings',
+
+    settingsRemoveAds: 'Remove Ads',
+    settingsRestorePurchases: 'Restore Purchases',
+    lossRescueFree: 'Rescue',
+    tipAdFallbackGranted: 'Ad unavailable, reward granted anyway',
+    tipPurchaseSuccess: 'Thank you! Ads removed.',
+    tipPurchaseRestored: 'Purchase restored. Ads removed.',
+    tipNothingToRestore: 'No purchase found to restore',
+    tipPurchaseCancelled: 'Purchase cancelled',
+    tipPurchasePending: 'Purchase pending approval',
+    tipPurchaseFailed: 'Purchase failed, please try again',
+    tipStoreUnavailable: 'Store unavailable, please check your connection',
 
     pickerTitle: 'Select Level',
     pickerHintUpgraded: (total) => `${total} levels: Shaped Trays & Wood Blockers!`,
@@ -256,6 +281,18 @@ const ZH: I18nStrings = {
     settingsLanguage: '语言',
     privacyPolicy: '隐私政策',
     privacyOptions: '隐私设置',
+
+    settingsRemoveAds: '去除广告',
+    settingsRestorePurchases: '恢复购买',
+    lossRescueFree: '救援',
+    tipAdFallbackGranted: '广告暂不可用，已直接发放奖励',
+    tipPurchaseSuccess: '感谢支持！已去除广告',
+    tipPurchaseRestored: '已恢复购买，广告已去除',
+    tipNothingToRestore: '没有可恢复的购买',
+    tipPurchaseCancelled: '已取消购买',
+    tipPurchasePending: '购买待确认',
+    tipPurchaseFailed: '购买失败，请稍后重试',
+    tipStoreUnavailable: '商店暂不可用，请检查网络',
 
     pickerTitle: '选择关卡',
     pickerHintUpgraded: (total) => `新版 ${total} 关上线：新增异形果盘与挡签木块！`,

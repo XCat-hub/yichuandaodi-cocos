@@ -55,25 +55,50 @@ function appModule() {
     return 'app';
 }
 
+// 用法：node tools/android.mjs [--aab] [--skip-creator]
+//   默认：Cocos 导出后执行 assembleDebug + assembleRelease，产出 APK（保持原有流程）。
+//   --aab：Cocos 导出后额外执行 bundleRelease，产出 Google Play 上传用的 AAB。
+//   --skip-creator：跳过 Cocos 导出，只对已有的 build/android/proj 运行 Gradle（本机没有 Creator 时可用）。
+// 签名沿用 build/android/proj/gradle.properties 中的 RELEASE_STORE_FILE 等本机配置，不写入仓库。
+const args = new Set(process.argv.slice(2));
+const wantAab = args.has('--aab');
+const skipCreator = args.has('--skip-creator');
+
 function main() {
-    const settings = readSettings();
-    const before = runCreatorBuild({
-        platform: 'android',
-        settings,
-        tempPrefix: 'yichuan-android-',
-    });
-    verifyBundleUpdated(dir + '/data/assets/main/index.js', before, 'Android');
+    for (const arg of args) {
+        if (arg !== '--aab' && arg !== '--skip-creator') throw Error('未知参数：' + arg);
+    }
+    if (skipCreator && !existsSync(dir + '/proj')) {
+        throw Error('--skip-creator 需要已存在的 ' + dir + '/proj，请先完整构建一次。');
+    }
+    const settings = skipCreator ? null : readSettings();
+    if (!skipCreator) {
+        const before = runCreatorBuild({
+            platform: 'android',
+            settings,
+            tempPrefix: 'yichuan-android-',
+        });
+        verifyBundleUpdated(dir + '/data/assets/main/index.js', before, 'Android');
+    }
 
     const module = appModule();
+    const tasks = [`:${module}:assembleDebug`, `:${module}:assembleRelease`];
+    if (wantAab) tasks.push(`:${module}:bundleRelease`);
     const gradle = spawnSync(
         IS_WIN ? 'gradlew.bat' : './gradlew',
-        [`:${module}:assembleDebug`, `:${module}:assembleRelease`],
+        tasks,
         { cwd: dir + '/proj', stdio: 'inherit', shell: IS_WIN },
     );
     if (gradle.error) throw gradle.error;
     if (gradle.status !== 0) throw Error('Gradle 构建失败：' + gradle.status);
     const outputDir = /^[_a-zA-Z0-9-]+$/.test(module) ? module : 'CocosGame';
     console.log('APK 输出目录：' + dir + '/proj/build/' + outputDir + '/outputs/apk/');
+    if (wantAab) {
+        const bundleDir = dir + '/proj/build/' + outputDir + '/outputs/bundle/release/';
+        const bundles = existsSync(bundleDir) ? readdirSync(bundleDir).filter((f) => f.endsWith('.aab')) : [];
+        if (!bundles.length) throw Error('没有找到 AAB 输出：' + bundleDir);
+        for (const bundle of bundles) console.log('AAB 输出：' + bundleDir + bundle);
+    }
 }
 
 try {

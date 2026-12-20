@@ -15,6 +15,8 @@ import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 import com.google.android.ump.ConsentInformation;
@@ -35,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class PlayServicesManager {
     private static final String TAG = "FruitSkewerPlay";
     private static final String FALLBACK_TEST_REWARDED_ID = "ca-app-pub-3940256099942544/5224354917";
+    private static final String FALLBACK_TEST_INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712";
 
     private final Activity activity;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -44,6 +47,8 @@ public final class PlayServicesManager {
     private FirebaseAnalytics firebaseAnalytics;
     private volatile RewardedAd rewardedAd;
     private volatile boolean loadingRewardedAd = false;
+    private volatile InterstitialAd interstitialAd;
+    private volatile boolean loadingInterstitialAd = false;
     private volatile boolean privacyOptionsRequired = false;
 
     public PlayServicesManager(Activity activity) {
@@ -304,5 +309,103 @@ public final class PlayServicesManager {
 
     private void sendToJs(final String event, final String payload) {
         CocosHelper.runOnGameThread(() -> JsbBridge.sendToScript(event, payload));
+    }
+
+    // ------------------------------------------------------------ Interstitial
+
+    private String getInterstitialAdUnitId() {
+        try {
+            int resId = activity.getResources().getIdentifier(
+                "admob_interstitial_ad_unit_id",
+                "string",
+                activity.getPackageName()
+            );
+            if (resId != 0) {
+                String value = activity.getString(resId);
+                if (value != null && !value.trim().isEmpty()) {
+                    return value.trim();
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Cannot read admob_interstitial_ad_unit_id: " + t.getMessage());
+        }
+        return FALLBACK_TEST_INTERSTITIAL_ID;
+    }
+
+    public void loadInterstitialAd() {
+        mainHandler.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (interstitialAd != null || loadingInterstitialAd) return;
+            if (consentInformation != null && !consentInformation.canRequestAds()) return;
+            if (!mobileAdsStarted.get()) {
+                initializeMobileAds();
+                return;
+            }
+
+            loadingInterstitialAd = true;
+            InterstitialAd.load(activity, getInterstitialAdUnitId(), new AdRequest.Builder().build(),
+                new InterstitialAdLoadCallback() {
+                    @Override
+                    public void onAdLoaded(@NonNull InterstitialAd ad) {
+                        loadingInterstitialAd = false;
+                        interstitialAd = ad;
+                        Log.i(TAG, "Interstitial ad loaded.");
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                        loadingInterstitialAd = false;
+                        interstitialAd = null;
+                        Log.w(TAG, "Interstitial ad failed to load: " + loadAdError.getMessage());
+                    }
+                });
+        });
+    }
+
+    public void showInterstitialAd(int requestId, String placement) {
+        mainHandler.post(() -> {
+            final InterstitialAd ad = interstitialAd;
+            if (activity.isFinishing() || activity.isDestroyed() || ad == null) {
+                sendInterstitialResult(requestId, "unavailable");
+                loadInterstitialAd();
+                return;
+            }
+            interstitialAd = null;
+            final boolean[] settled = { false };
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    if (!settled[0]) {
+                        settled[0] = true;
+                        sendInterstitialResult(requestId, "shown");
+                    }
+                    loadInterstitialAd();
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                    Log.w(TAG, "Interstitial failed to show (" + placement + "): " + adError.getMessage());
+                    if (!settled[0]) {
+                        settled[0] = true;
+                        sendInterstitialResult(requestId, "unavailable");
+                    }
+                    loadInterstitialAd();
+                }
+            });
+            try {
+                ad.show(activity);
+            } catch (Throwable t) {
+                Log.w(TAG, "Exception showing interstitial: " + t.getMessage());
+                if (!settled[0]) {
+                    settled[0] = true;
+                    sendInterstitialResult(requestId, "unavailable");
+                }
+                loadInterstitialAd();
+            }
+        });
+    }
+
+    private void sendInterstitialResult(int requestId, String status) {
+        sendToJs("interstitial_result", "{\"requestId\":" + requestId + ",\"status\":\"" + status + "\"}");
     }
 }

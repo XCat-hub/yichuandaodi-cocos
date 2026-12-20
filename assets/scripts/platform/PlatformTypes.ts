@@ -3,6 +3,31 @@ export type PlatformId = 'android' | 'ios' | 'wechat' | 'web';
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 export type RewardedAdPlacement = 'hint' | 'rescue';
 export type RewardedAdOutcome = 'rewarded' | 'dismissed' | 'unavailable';
+export type InterstitialPlacement = 'win_next' | 'win_replay' | 'loss_restart';
+export type InterstitialOutcome = 'shown' | 'unavailable';
+
+export type BillingFlowStatus =
+    | 'purchased'
+    | 'restored'
+    | 'already_owned'
+    | 'not_owned'
+    | 'cancelled'
+    | 'pending'
+    | 'unavailable'
+    | 'error';
+
+export interface BillingFlowResult {
+    status: BillingFlowStatus;
+    /** Whether remove_ads is owned after this flow, as far as the platform knows. */
+    owned: boolean;
+}
+
+export interface EntitlementQueryResult {
+    owned: boolean;
+    /** True when the store answered; false when offline or the billing service is unavailable. */
+    online: boolean;
+}
+
 export type PrivacyPolicyMode = 'url' | 'wechat_contract' | 'none';
 
 export interface SafeAreaRectLike {
@@ -34,6 +59,14 @@ export interface PlatformAdapter {
     logEvent(name: string, params?: Record<string, string | number>): void;
     preloadRewardedAd(): void;
     showRewardedAd(placement: RewardedAdPlacement): Promise<RewardedAdOutcome>;
+    isInterstitialEnabled(): boolean;
+    preloadInterstitial(): void;
+    showInterstitial(placement: InterstitialPlacement): Promise<InterstitialOutcome>;
+    isBillingSupported(): boolean;
+    queryRemoveAdsEntitlement(): Promise<EntitlementQueryResult>;
+    purchaseRemoveAds(): Promise<BillingFlowResult>;
+    restorePurchases(): Promise<BillingFlowResult>;
+    onEntitlementChange(listener: (result: EntitlementQueryResult) => void): void;
     showPrivacyOptions(): void;
     openPrivacyPolicy(): void;
     openUrl(url: string): void;
