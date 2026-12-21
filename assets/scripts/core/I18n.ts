@@ -30,7 +30,6 @@ export interface I18nStrings {
     btnUndo: string;
     btnReset: string;
     btnHint: string;
-    adTag: string;
     tipSwipeHint: string;
     tipHintDeadEnd: string;
     tipRescued: string;
@@ -132,7 +131,6 @@ const EN: I18nStrings = {
     btnUndo: 'Undo',
     btnReset: 'Reset',
     btnHint: 'Hint',
-    adTag: 'AD',
     tipSwipeHint: 'Swipe fruits or tap an edge arrow',
     tipHintDeadEnd: 'No winning route — try Undo',
     tipRescued: 'Rewound to a solvable state!',
@@ -160,7 +158,7 @@ const EN: I18nStrings = {
     lossMessageRescue: 'Watch a short video to rewind\nto a solvable state with a hint.',
     lossRestart: 'Restart',
     lossUndo: 'Undo',
-    lossWatchAdRescue: '▶ Watch Ad · Rescue',
+    lossWatchAdRescue: 'Watch Ad · Rescue',
 
     helpTitle: 'How to Play',
     helpBody:
@@ -241,7 +239,6 @@ const ZH: I18nStrings = {
     btnUndo: '撤销',
     btnReset: '重来',
     btnHint: '提示',
-    adTag: '广告',
     tipSwipeHint: '滑动水果或点击边缘箭头',
     tipHintDeadEnd: '暂无清盘路线，试试撤销',
     tipRescued: '已回到可解状态！',
@@ -269,7 +266,7 @@ const ZH: I18nStrings = {
     lossMessageRescue: '看视频回到最近可解状态并提示下一步',
     lossRestart: '重来',
     lossUndo: '撤销一步',
-    lossWatchAdRescue: '▶ 看广告救援',
+    lossWatchAdRescue: '看广告救援',
 
     helpTitle: '怎么玩？',
     helpBody:

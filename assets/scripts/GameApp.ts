@@ -69,6 +69,7 @@ import { AssetLoader } from './view/AssetLoader';
 import { buildLevelPicker } from './view/LevelPicker';
 import {
     createLabel,
+    createRewardedVideoIcon,
     createSprite,
     createStarRow,
     createUINode,
@@ -177,8 +178,8 @@ export class GameApp extends Component {
     private undoBtn!: ToolBtnRef;
     private resetBtn!: ToolBtnRef;
     private hintBtn!: ToolBtnRef;
-    private hintAdBadge!: Node;
-    private hintAdBadgeLabel!: Label;
+    private hintAdIcon!: Node;
+    private hintTextLabel!: Label;
 
     // Game state
     private saves!: SaveManager;
@@ -956,24 +957,9 @@ export class GameApp extends Component {
                 shrink: true,
             }).label;
             if (hint) {
-                this.hintAdBadge = createUINode('AdBadge', btn, 62, 30, 62, 38);
-                drawPanel(this.hintAdBadge, {
-                    w: 62,
-                    h: 30,
-                    r: 14,
-                    fill: '#ff5238',
-                    border: '#ffffff',
-                    borderWidth: 3,
-                });
-                this.hintAdBadgeLabel = createLabel('AdTag', this.hintAdBadge, {
-                    text: this.t.adTag,
-                    size: 18,
-                    color: '#ffffff',
-                    w: 52,
-                    h: 24,
-                    shrink: true,
-                }).label;
-                this.hintAdBadge.active = false;
+                this.hintTextLabel = textLabel;
+                this.hintAdIcon = createRewardedVideoIcon(btn, 28, 'warm');
+                this.hintAdIcon.active = false;
             }
             const ref: ToolBtnRef = { node: btn, label: textLabel, opacity, disabled: false };
             this.bindPress(btn, () => {
@@ -1097,7 +1083,6 @@ export class GameApp extends Component {
         this.undoBtn.label.string = this.t.btnUndo;
         this.resetBtn.label.string = this.t.btnReset;
         this.hintBtn.label.string = this.t.btnHint;
-        this.hintAdBadgeLabel.string = this.t.adTag;
         this.renderAll();
     }
 
@@ -1366,7 +1351,13 @@ export class GameApp extends Component {
         this.setToolDisabled(this.undoBtn, this.session.steps === 0 || locked);
         this.setToolDisabled(this.resetBtn, locked);
         this.setToolDisabled(this.hintBtn, locked);
-        this.hintAdBadge.active = this.hintNeedsAd();
+        const hintNeedsAd = this.hintNeedsAd();
+        this.hintAdIcon.active = hintNeedsAd;
+        this.hintTextLabel.node.setPosition(hintNeedsAd ? 0 : 24, 2, 0);
+        this.hintTextLabel.node.getComponent(UITransform)?.setContentSize(hintNeedsAd ? 84 : 112, 50);
+        const hintIcon = this.hintBtn.node.getChildByName('Icon');
+        if (hintIcon) hintIcon.setPosition(hintNeedsAd ? -65 : -50, 2, 0);
+        if (hintNeedsAd) this.hintAdIcon.setPosition(65, 2, 0);
 
         const minSteps = getLevelMinSteps(this.level);
         if (this.level === 0 && this.session.steps === 0) {
@@ -2199,14 +2190,26 @@ export class GameApp extends Component {
         const rescueBtnY = -cardH * 0.5 + 196;
         const rescueBtn = createUINode('RescueAdBtn', this.dialogCard, rescueBtnW, 96, 0, rescueBtnY);
         drawActionButton(rescueBtn, rescueBtnW, true);
+        const rescueNeedsAd = this.rescueNeedsAd();
+        // Estimated rendered label width (CJK ≈ 1em, bold Latin ≈ 0.6em) so the icon sits a fixed gap from the glyphs.
+        const rescueText = this.t.lossWatchAdRescue;
+        const rescueTextWidth = this.lang === 'zh' ? rescueText.length * 35 : Math.min(rescueBtnW - 110, rescueText.length * 17.2);
+        const rescueIconSize = 40;
+        const rescueIconGap = 14;
         createLabel('Text', rescueBtn, {
-            text: this.rescueNeedsAd() ? this.t.lossWatchAdRescue : this.t.lossRescueFree,
+            text: rescueNeedsAd ? this.t.lossWatchAdRescue : this.t.lossRescueFree,
             size: 35,
             color: '#ffffff',
-            w: rescueBtnW - 36,
+            w: rescueNeedsAd ? rescueTextWidth + 16 : rescueBtnW - 36,
             h: 60,
+            x: rescueNeedsAd ? (rescueIconSize + rescueIconGap) * 0.5 : 0,
             shrink: true,
-        });
+        }).node;
+        if (rescueNeedsAd) {
+            const rescueIcon = createRewardedVideoIcon(rescueBtn, rescueIconSize, 'light');
+            // Center the [icon][gap][text] group as a whole.
+            rescueIcon.setPosition(-(rescueTextWidth + rescueIconGap) * 0.5, 0, 0);
+        }
         this.bindPress(rescueBtn, () => {
             this.closeDialog();
             void this.onRescuePressed();
