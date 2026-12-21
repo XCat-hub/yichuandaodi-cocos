@@ -41,6 +41,7 @@ function createPlatformAdapter(): PlatformAdapter {
 export class Platform {
     private static adapter: PlatformAdapter | null = null;
     private static initialized = false;
+    private static hapticEnabled = false;
     private static stateListeners = new Set<() => void>();
 
     private static getAdapter(): PlatformAdapter {
@@ -99,7 +100,16 @@ export class Platform {
         return this.getAdapter().getSafeAreaRect();
     }
 
+    static isHapticEnabled(): boolean {
+        return this.hapticEnabled;
+    }
+
+    static setHapticEnabled(enabled: boolean): void {
+        this.hapticEnabled = enabled;
+    }
+
     static haptic(style: HapticStyle): void {
+        if (!this.hapticEnabled) return;
         this.getAdapter().haptic(style);
     }
 

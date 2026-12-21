@@ -1112,7 +1112,7 @@ export class GameApp extends Component {
 
     private startLevel(levelIdx: number): void {
         const isReset = levelIdx === this.level;
-        const next = isReset ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx);
+        const next = isReset ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx, this.debugMode);
         if (!next) return;
         this.stopAutoPlay();
         this.session = next;
@@ -2117,6 +2117,7 @@ export class GameApp extends Component {
             lang: this.lang,
             chapter: this.pickerChapter,
             upgraded,
+            unlockAll: this.debugMode,
             bindPress: this.bindPress.bind(this),
             selectLevel: (level) => {
                 this.closeDialog();

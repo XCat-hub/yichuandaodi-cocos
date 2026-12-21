@@ -172,8 +172,8 @@ export class SaveManager {
         this.flush();
     }
 
-    sessionForLevel(level: number): GameSession | null {
-        if (!validLevel(level) || level > this.data.unlockedLevel) return null;
+    sessionForLevel(level: number, allowLocked = false): GameSession | null {
+        if (!validLevel(level) || level >= LEVEL_COUNT || (!allowLocked && level > this.data.unlockedLevel)) return null;
         const resume = level === this.data.currentLevel ? this.data.resume : this.data.paused?.[level];
         return new GameSession(level, resume);
     }

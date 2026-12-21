@@ -33,6 +33,7 @@ export interface LevelPickerOptions {
     lang: Lang;
     chapter: number;
     upgraded: boolean;
+    unlockAll?: boolean;
     bindPress: (node: Node, action: () => void) => void;
     selectLevel: (level: number) => void;
     selectChapter: (chapter: number) => void;
@@ -47,6 +48,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         lang,
         chapter,
         upgraded,
+        unlockAll = false,
         bindPress,
         selectLevel,
         selectChapter,
@@ -84,7 +86,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
     for (let ch = 0; ch < CHAPTER_COUNT; ch++) {
         const range = getChapterRange(ch);
         const active = ch === chapter;
-        const chUnlocked = range.start <= unlockedLevel;
+        const chUnlocked = unlockAll || range.start <= unlockedLevel;
         const tab = createUINode(`ChapterTab_${ch + 1}`, card, tabW, 52, tabStartX + ch * tabPitch, 228);
         drawPanel(tab, {
             w: tabW,
@@ -139,7 +141,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         const col = localIdx % COLUMNS;
         const row = Math.floor(localIdx / COLUMNS);
         const current = level === currentLevel;
-        const locked = level > unlockedLevel;
+        const locked = !unlockAll && level > unlockedLevel;
         const best = save.bestMoves[level];
         const hasActiveResume = level === currentLevel && !!save.resume && save.resume.history.length > 0;
         const paused = Boolean(save.paused?.[level] || hasActiveResume);
