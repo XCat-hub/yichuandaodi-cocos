@@ -194,37 +194,6 @@ export function drawCirclePanel(
     return g;
 }
 
-/** Draw the small inline video marker used by rewarded actions. */
-export function createRewardedVideoIcon(parent: Node, size: number, tone: 'warm' | 'light'): Node {
-    const node = createUINode('RewardedVideoIcon', parent, size, size);
-    const g = node.addComponent(Graphics);
-    const outline = tone === 'warm' ? '#7a3b1e' : '#fff3d2';
-    const screenFill = tone === 'warm' ? '#fff0b6' : '#ff8a68';
-    const left = -size * 0.37;
-    const bottom = -size * 0.27;
-    const width = size * 0.74;
-    const height = size * 0.54;
-    const radius = size * 0.13;
-
-    g.fillColor = hex(screenFill);
-    g.roundRect(left, bottom, width, height, radius);
-    g.fill();
-    g.strokeColor = hex(outline);
-    g.lineWidth = Math.max(2, size * 0.1);
-    g.lineJoin = Graphics.LineJoin.ROUND;
-    g.roundRect(left, bottom, width, height, radius);
-    g.stroke();
-
-    const triLeft = -size * 0.08;
-    g.fillColor = hex(outline);
-    g.moveTo(triLeft, -size * 0.17);
-    g.lineTo(triLeft + size * 0.29, 0);
-    g.lineTo(triLeft, size * 0.17);
-    g.close();
-    g.fill();
-    return node;
-}
-
 /** The empty wells sit over the rod so a filled slot is easy to count. */
 export function drawSlot(node: Node, filled: boolean): void {
     const g = node.getComponent(Graphics) || node.addComponent(Graphics);

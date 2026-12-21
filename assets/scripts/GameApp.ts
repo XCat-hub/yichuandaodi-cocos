@@ -69,7 +69,6 @@ import { AssetLoader } from './view/AssetLoader';
 import { buildLevelPicker } from './view/LevelPicker';
 import {
     createLabel,
-    createRewardedVideoIcon,
     createSprite,
     createStarRow,
     createUINode,
@@ -958,7 +957,15 @@ export class GameApp extends Component {
             }).label;
             if (hint) {
                 this.hintTextLabel = textLabel;
-                this.hintAdIcon = createRewardedVideoIcon(btn, 28, 'warm');
+                this.hintAdIcon = createSprite(
+                    'RewardedVideoIcon',
+                    btn,
+                    this.assets.get('icon_video_warm'),
+                    34,
+                    34,
+                    61,
+                    2,
+                ).node;
                 this.hintAdIcon.active = false;
             }
             const ref: ToolBtnRef = { node: btn, label: textLabel, opacity, disabled: false };
@@ -1139,12 +1146,13 @@ export class GameApp extends Component {
     }
 
     private onHintPressed(): void {
-        if (this.busy || this.adShowing || this.autoPlaying) return;
+        if (this.busy || this.adShowing || this.autoPlaying || this.dialogOpen) return;
         if (!this.hintNeedsAd()) {
             this.revealHint(false);
             return;
         }
-        void this.showRewardedHint();
+        Platform.haptic('light');
+        this.showHintConfirmDialog();
     }
 
     private setTip(text: string): void {
@@ -1353,11 +1361,11 @@ export class GameApp extends Component {
         this.setToolDisabled(this.hintBtn, locked);
         const hintNeedsAd = this.hintNeedsAd();
         this.hintAdIcon.active = hintNeedsAd;
-        this.hintTextLabel.node.setPosition(hintNeedsAd ? 0 : 24, 2, 0);
+        this.hintTextLabel.node.setPosition(hintNeedsAd ? -1 : 24, 2, 0);
         this.hintTextLabel.node.getComponent(UITransform)?.setContentSize(hintNeedsAd ? 84 : 112, 50);
         const hintIcon = this.hintBtn.node.getChildByName('Icon');
-        if (hintIcon) hintIcon.setPosition(hintNeedsAd ? -65 : -50, 2, 0);
-        if (hintNeedsAd) this.hintAdIcon.setPosition(65, 2, 0);
+        if (hintIcon) hintIcon.setPosition(hintNeedsAd ? -61 : -50, 2, 0);
+        if (hintNeedsAd) this.hintAdIcon.setPosition(61, 2, 0);
 
         const minSteps = getLevelMinSteps(this.level);
         if (this.level === 0 && this.session.steps === 0) {
@@ -2126,6 +2134,136 @@ export class GameApp extends Component {
         if (animate) this.animateDialog();
     }
 
+    private showHintConfirmDialog(): void {
+        const cardW = 704;
+        const cardH = 640;
+        this.prepareDialog(cardW, cardH, 66);
+
+        const artY = cardH * 0.5 - 90;
+        createSprite('Art_0', this.dialogCard, this.assets.get('icon_hint'), 112, 112, 0, artY);
+        for (const dir of [-1, 1]) {
+            const x = dir * 98;
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 44, 44, x, artY + 22);
+            createSprite('Twinkle', this.dialogCard, this.assets.get('spark'), 26, 26, x + dir * 20, artY - 18);
+        }
+
+        const headingY = artY - 98;
+        createLabel('Heading', this.dialogCard, {
+            text: this.t.hintConfirmTitle,
+            size: 48,
+            color: '#713621',
+            w: cardW - 80,
+            h: 64,
+            y: headingY,
+            shrink: true,
+        });
+
+        createLabel('Message', this.dialogCard, {
+            text: this.t.hintConfirmMessage,
+            size: 30,
+            color: '#713621',
+            bold: false,
+            w: cardW - 84,
+            h: 96,
+            y: headingY - 96,
+            align: Label.HorizontalAlign.CENTER,
+            wrap: true,
+            lineHeight: 42,
+        });
+
+        // Primary watch-ad button with inline light video icon
+        const watchBtnW = 596;
+        const watchBtnY = -cardH * 0.5 + 196;
+        const watchBtn = createUINode('WatchHintAdBtn', this.dialogCard, watchBtnW, 96, 0, watchBtnY);
+        drawActionButton(watchBtn, watchBtnW, true);
+        const watchText = this.t.hintConfirmWatchAd;
+        const watchTextWidth =
+            this.lang === 'zh' ? watchText.length * 35 : Math.min(watchBtnW - 110, watchText.length * 19.2);
+        const watchIconSize = 44;
+        const watchIconGap = 16;
+        createLabel('Text', watchBtn, {
+            text: watchText,
+            size: 35,
+            color: '#ffffff',
+            w: watchTextWidth + 16,
+            h: 60,
+            x: (watchIconSize + watchIconGap) * 0.5,
+            shrink: true,
+        });
+        createSprite(
+            'RewardedVideoIcon',
+            watchBtn,
+            this.assets.get('icon_video_light'),
+            watchIconSize,
+            watchIconSize,
+            -(watchTextWidth + watchIconGap) * 0.5,
+            0,
+        );
+        this.bindPress(watchBtn, () => {
+            this.closeDialog();
+            void this.showRewardedHint();
+        });
+
+        // Secondary row: Cancel (+ optional Remove Ads upsell when Play Billing is available)
+        const subY = -cardH * 0.5 + 84;
+        const showRemoveAds = Platform.isBillingSupported() && !this.adsRemoved;
+        const subButtons = showRemoveAds
+            ? [
+                  {
+                      id: 'RemoveAdsHintBtn',
+                      label: this.t.settingsRemoveAds,
+                      w: 286,
+                      x: -155,
+                      onClick: () => void this.purchaseRemoveAds(),
+                  },
+                  {
+                      id: 'CancelHintBtn',
+                      label: this.t.hintConfirmCancel,
+                      w: 286,
+                      x: 155,
+                      onClick: () => {},
+                  },
+              ]
+            : [
+                  {
+                      id: 'CancelHintBtn',
+                      label: this.t.hintConfirmCancel,
+                      w: 596,
+                      x: 0,
+                      onClick: () => {},
+                  },
+              ];
+        for (const sb of subButtons) {
+            const btnNode = createUINode(sb.id, this.dialogCard, sb.w, 88, sb.x, subY);
+            drawPanel(btnNode, {
+                w: sb.w,
+                h: 88,
+                r: 40,
+                borderWidth: 4,
+                fill: '#fff1cb',
+                border: '#d09257',
+                bottomShadow: '#ba7440',
+                bottomShadowH: 6,
+                insetBottom: '#ffda95',
+                topHighlight: '#fffdf1',
+            });
+            createLabel('Text', btnNode, {
+                text: sb.label,
+                size: 32,
+                color: '#81411d',
+                w: sb.w - 28,
+                h: 52,
+                shrink: true,
+            });
+            this.bindPress(btnNode, () => {
+                this.closeDialog();
+                sb.onClick();
+            });
+        }
+
+        this.animateDialog();
+    }
+
     private showLossDialog(): void {
         const title = this.stack.length >= MAX_STACK ? this.t.lossTitleFull : this.t.lossTitleClose;
         const offerRescue = this.level >= APP_CONFIG.FREE_HINT_LEVEL_COUNT && Platform.isRewardedAdEnabled();
@@ -2191,11 +2329,11 @@ export class GameApp extends Component {
         const rescueBtn = createUINode('RescueAdBtn', this.dialogCard, rescueBtnW, 96, 0, rescueBtnY);
         drawActionButton(rescueBtn, rescueBtnW, true);
         const rescueNeedsAd = this.rescueNeedsAd();
-        // Estimated rendered label width (CJK ≈ 1em, bold Latin ≈ 0.6em) so the icon sits a fixed gap from the glyphs.
+        // Estimated rendered label width (CJK ≈ 1em, bold Latin ≈ 0.55em) so the icon sits a fixed gap from the glyphs.
         const rescueText = this.t.lossWatchAdRescue;
-        const rescueTextWidth = this.lang === 'zh' ? rescueText.length * 35 : Math.min(rescueBtnW - 110, rescueText.length * 17.2);
-        const rescueIconSize = 40;
-        const rescueIconGap = 14;
+        const rescueTextWidth = this.lang === 'zh' ? rescueText.length * 35 : Math.min(rescueBtnW - 110, rescueText.length * 19.2);
+        const rescueIconSize = 44;
+        const rescueIconGap = 16;
         createLabel('Text', rescueBtn, {
             text: rescueNeedsAd ? this.t.lossWatchAdRescue : this.t.lossRescueFree,
             size: 35,
@@ -2204,11 +2342,17 @@ export class GameApp extends Component {
             h: 60,
             x: rescueNeedsAd ? (rescueIconSize + rescueIconGap) * 0.5 : 0,
             shrink: true,
-        }).node;
+        });
         if (rescueNeedsAd) {
-            const rescueIcon = createRewardedVideoIcon(rescueBtn, rescueIconSize, 'light');
-            // Center the [icon][gap][text] group as a whole.
-            rescueIcon.setPosition(-(rescueTextWidth + rescueIconGap) * 0.5, 0, 0);
+            createSprite(
+                'RewardedVideoIcon',
+                rescueBtn,
+                this.assets.get('icon_video_light'),
+                rescueIconSize,
+                rescueIconSize,
+                -(rescueTextWidth + rescueIconGap) * 0.5,
+                0,
+            );
         }
         this.bindPress(rescueBtn, () => {
             this.closeDialog();

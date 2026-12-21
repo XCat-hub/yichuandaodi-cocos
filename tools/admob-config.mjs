@@ -135,9 +135,20 @@ export function checkGradleAdmobIds(gradle) {
     return problems;
 }
 
-// 在导出目录中找到应用模块的 build.gradle（排除 instantapp 与 Gradle 输出目录）。
+// 从 gradle.properties 读取 NATIVE_DIR（Cocos Creator 3.8 的 settings.gradle 直接指向 NATIVE_DIR/app）。
+function readNativeDir(projDir) {
+    const propsFile = join(projDir, 'gradle.properties');
+    if (!existsSync(propsFile)) return null;
+    const match = readFileSync(propsFile, 'utf8').match(/^[ \t]*NATIVE_DIR\s*=\s*(.+?)\s*$/m);
+    if (!match) return null;
+    return match[1].replace(/\\\\/g, '\\').replace(/\\:/g, ':');
+}
+
+// 在导出目录（含 settings.gradle 引用的 NATIVE_DIR/app）中找到应用模块的 build.gradle（排除 instantapp 与 Gradle 输出目录）。
 export function findExportedAppGradle(projDir, moduleName) {
     const candidates = [];
+    const nativeDir = readNativeDir(projDir);
+    if (nativeDir) candidates.push(join(nativeDir, 'app', 'build.gradle'));
     if (moduleName) candidates.push(join(projDir, moduleName, 'build.gradle'));
     candidates.push(join(projDir, 'app', 'build.gradle'));
     for (const c of candidates) {

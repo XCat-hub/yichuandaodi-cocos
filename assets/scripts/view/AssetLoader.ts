@@ -7,6 +7,7 @@ const EXPECTED_TEXTURES = [
     'leaf', 'spark', 'logo', 'logo_en', 'dot', 'skewer', 'tray', 'blossom', 'icon_grid',
     'icon_help', 'icon_sound_on', 'icon_sound_off',
     'icon_undo', 'icon_reset', 'icon_hint', 'icon_arrow',
+    'icon_video_warm', 'icon_video_light',
 ];
 
 /**

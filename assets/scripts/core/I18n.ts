@@ -59,6 +59,11 @@ export interface I18nStrings {
     lossUndo: string;
     lossWatchAdRescue: string;
 
+    hintConfirmTitle: string;
+    hintConfirmMessage: string;
+    hintConfirmWatchAd: string;
+    hintConfirmCancel: string;
+
     helpTitle: string;
     helpBody: string;
     helpGotIt: string;
@@ -159,6 +164,11 @@ const EN: I18nStrings = {
     lossRestart: 'Restart',
     lossUndo: 'Undo',
     lossWatchAdRescue: 'Watch Ad · Rescue',
+
+    hintConfirmTitle: 'Get a Hint',
+    hintConfirmMessage: 'Watch a short video to reveal\nthe next winning move.',
+    hintConfirmWatchAd: 'Watch Ad · Hint',
+    hintConfirmCancel: 'Cancel',
 
     helpTitle: 'How to Play',
     helpBody:
@@ -267,6 +277,11 @@ const ZH: I18nStrings = {
     lossRestart: '重来',
     lossUndo: '撤销一步',
     lossWatchAdRescue: '看广告救援',
+
+    hintConfirmTitle: '获取提示',
+    hintConfirmMessage: '观看短视频，获得下一步清盘指引',
+    hintConfirmWatchAd: '看广告获取提示',
+    hintConfirmCancel: '取消',
 
     helpTitle: '怎么玩？',
     helpBody:

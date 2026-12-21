@@ -104,6 +104,14 @@ try {
     // 导出的 build.gradle 仍是旧版（没有 resValue）时应报错。
     writeFileSync(join(proj, 'CocosGame/build.gradle'), 'apply plugin: \'com.android.application\'\nandroid { buildTypes { release {} debug {} } }\n');
     assert.throws(() => prepareExportedAdmobConfig(proj, 'CocosGame'), /重新导出/);
+
+    // 7. Cocos Creator 3.8 标准导出布局：proj 内无 CocosGame/build.gradle，通过 gradle.properties 的 NATIVE_DIR 指向 native/engine/android/app。
+    const projNative = join(tmp, 'proj-native');
+    mkdirSync(projNative, { recursive: true });
+    writeFileSync(join(projNative, 'gradle.properties'), `NATIVE_DIR=${android}\n`);
+    writeFileSync(join(projNative, 'settings.gradle'), 'project(\':app\').projectDir = new File(NATIVE_DIR, \'app\')\nproject(\':app\').name = "CocosGame"\n');
+    const nativeRes = prepareExportedAdmobConfig(projNative, 'CocosGame');
+    assert.equal(nativeRes.gradleFile, join(android, 'app', 'build.gradle'));
 } finally {
     rmSync(tmp, { recursive: true, force: true });
 }
