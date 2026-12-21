@@ -10,7 +10,7 @@
     "wechat": "node tools/wechat.mjs",
     "levels": "node --experimental-strip-types tools/report.mjs",
     "levels:build": "node --experimental-strip-types tools/generate.mjs",
-    "test": "node --experimental-strip-types tools/test.mjs && node --experimental-strip-types tools/report.mjs --check"
+    "test": "node --experimental-strip-types tools/test.mjs && node tools/test-admob.mjs && node --experimental-strip-types tools/report.mjs --check"
   },
   "dependencies": {}
 }

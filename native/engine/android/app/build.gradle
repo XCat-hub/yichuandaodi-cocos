@@ -83,6 +83,12 @@ android {
 
     buildTypes {
         release {
+            // 正式包使用 Fruit Skewer 的生产 AdMob ID（debug 使用 Google 官方测试 ID）。
+            // 这里用 resValue 定义，res/values/admob_config.xml 中不要再定义同名 string，否则资源重复。
+            resValue "string", "admob_app_id", '"ca-app-pub-4760444532791306~1511765784"'
+            resValue "string", "admob_rewarded_ad_unit_id", '"ca-app-pub-4760444532791306/4431085936"'
+            resValue "string", "admob_interstitial_ad_unit_id", '"ca-app-pub-4760444532791306/6264885663"'
+
             debuggable false
             jniDebuggable false
             renderscriptDebuggable false
@@ -107,6 +113,11 @@ android {
         }
 
         debug {
+            // 调试包始终使用 Google 官方测试 AdMob ID，避免开发时产生真实广告请求。
+            resValue "string", "admob_app_id", '"ca-app-pub-3940256099942544~3347511713"'
+            resValue "string", "admob_rewarded_ad_unit_id", '"ca-app-pub-3940256099942544/5224354917"'
+            resValue "string", "admob_interstitial_ad_unit_id", '"ca-app-pub-3940256099942544/1033173712"'
+
             debuggable true
             jniDebuggable true
             renderscriptDebuggable true

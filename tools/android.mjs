@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { IS_WIN, firstExisting, runCreatorBuild, verifyBundleUpdated } from './build-common.mjs';
+import { prepareExportedAdmobConfig } from './admob-config.mjs';
 
 const dir = 'build/android';
 const compileConfig = dir + '/cocos.compile.config.json';
@@ -82,6 +83,8 @@ function main() {
     }
 
     const module = appModule();
+    // Cocos 导出后（或 --skip-creator 复用旧导出时）清理残留的 AdMob string 定义，并确认导出的 build.gradle 已按 debug/release 分离 ID。
+    prepareExportedAdmobConfig(dir + '/proj', module);
     const tasks = [`:${module}:assembleDebug`, `:${module}:assembleRelease`];
     if (wantAab) tasks.push(`:${module}:bundleRelease`);
     const gradle = spawnSync(

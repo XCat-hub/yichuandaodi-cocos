@@ -6,10 +6,21 @@
 
 ## 一、正式发版前需要替换的 3 处配置
 
-### 1. 替换 AdMob 正式 ID（1 个文件）
-编辑 `native/engine/android/res/values/admob_config.xml`：
-- 将 `admob_app_id` 从测试 App ID（`ca-app-pub-3940256099942544~3347511713`）替换为你的正式 AdMob 应用 ID。
-- 将 `admob_rewarded_ad_unit_id` 从测试激励广告单元 ID（`ca-app-pub-3940256099942544/5224354917`）替换为你的正式激励视频广告单元 ID。
+### 1. AdMob ID 按 debug / release 自动分离（无需手动替换）
+AdMob ID 在 `native/engine/android/app/build.gradle` 的 `buildTypes` 中用 `resValue` 定义：
+- **debug**：Google 官方测试 ID
+  - `admob_app_id`：`ca-app-pub-3940256099942544~3347511713`
+  - `admob_rewarded_ad_unit_id`：`ca-app-pub-3940256099942544/5224354917`
+  - `admob_interstitial_ad_unit_id`：`ca-app-pub-3940256099942544/1033173712`
+- **release**（含 `bundleRelease` 产出的 AAB）：Fruit Skewer 生产 ID
+  - `admob_app_id`：`ca-app-pub-4760444532791306~1511765784`
+  - `admob_rewarded_ad_unit_id`：`ca-app-pub-4760444532791306/4431085936`
+  - `admob_interstitial_ad_unit_id`：`ca-app-pub-4760444532791306/6264885663`
+
+`AndroidManifest.xml` 通过 `@string/admob_app_id` 读取 App ID，Java 代码按名字读取两个广告单元 ID，因此会自动取到当前 buildType 的值。
+`native/engine/android/res/values/admob_config.xml` 不再定义这三个 string；请不要在任何 `res/values*` 文件里重新添加，否则会与 `resValue` 产生 duplicate resources 错误。
+`native/engine/android/res/raw/keep.xml` 防止 release 的资源收缩删掉按名字读取的广告单元 ID。
+`node tools/android.mjs` 会在运行 Gradle 前清理 `build/android/proj` 中旧导出残留的同名定义，并在导出的 `build.gradle` 缺少上述 `resValue` 时报错。
 - 同时在 AdMob 后台 **Privacy & messaging → European regulations (GDPR)** 中开启并发布同意消息（UMP 会自动读取该配置并向欧洲用户弹窗）。
 
 ### 2. 启用 Firebase Analytics（放入 1 个文件）

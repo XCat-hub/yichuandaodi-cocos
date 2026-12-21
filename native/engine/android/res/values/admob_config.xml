@@ -2,11 +2,12 @@
 <resources>
     <!--
         Google Mobile Ads (AdMob) Configuration.
-        Currently configured with Google's official TEST IDs so you can verify ads immediately.
-        Before uploading a production build to Google Play, replace both values with your
-        real AdMob App ID, Rewarded Ad Unit ID and Interstitial Ad Unit ID from https://admob.google.com/
+
+        admob_app_id, admob_rewarded_ad_unit_id and admob_interstitial_ad_unit_id are defined
+        per buildType with resValue in native/engine/android/app/build.gradle:
+          - debug:   Google official TEST IDs
+          - release: Fruit Skewer production IDs
+        Do NOT define these three strings in any res/values file, otherwise the Android build
+        fails with duplicate resources (resValue vs. values XML).
     -->
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
-    <string name="admob_rewarded_ad_unit_id" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
-    <string name="admob_interstitial_ad_unit_id" translatable="false">ca-app-pub-3940256099942544/1033173712</string>
 </resources>
