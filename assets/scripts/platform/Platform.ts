@@ -151,6 +151,19 @@ export class Platform {
         return this.getAdapter().showInterstitial(placement);
     }
 
+    static isBannerEnabled(): boolean {
+        return this.getAdapter().isBannerEnabled();
+    }
+
+    static showBanner(): void {
+        this.init();
+        this.getAdapter().showBanner();
+    }
+
+    static hideBanner(): void {
+        this.getAdapter().hideBanner();
+    }
+
     static isBillingSupported(): boolean {
         return this.getAdapter().isBillingSupported();
     }

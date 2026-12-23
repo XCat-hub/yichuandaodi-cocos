@@ -61,6 +61,7 @@ import {
     RemoveAdsEntitlement,
     RewardedUsageTracker,
     rewardedOutcomeGrants,
+    shouldShowBanner,
 } from './platform/AdPolicy';
 import type { InterstitialTrigger } from './platform/AdPolicy';
 import { AudioManager } from './platform/AudioManager';
@@ -201,6 +202,8 @@ export class GameApp extends Component {
     // Monetization: interstitial pacing, rewarded caps, remove_ads entitlement
     private readonly interstitialPacer = new InterstitialPacer(Date.now());
     private readonly rewardedUsage = new RewardedUsageTracker();
+    /** Banner roll for the current level attempt (set in startLevel). */
+    private bannerAllowedThisRound = false;
     private entitlement: RemoveAdsEntitlement | null = null;
     private purchaseBusy = false;
     private purchaseFeedback = '';
@@ -335,6 +338,11 @@ export class GameApp extends Component {
         if (this.session) this.renderAll();
         if (this.helpDialogOpen && this.dialogOpen) this.showHelpDialog(false);
         this.preloadInterstitialIfAllowed();
+        if (this.adsRemoved) {
+            this.hideBannerAd();
+        } else if (this.session) {
+            this.refreshBannerAd();
+        }
     }
 
     private async syncRemoveAdsEntitlement(): Promise<void> {
@@ -347,6 +355,33 @@ export class GameApp extends Component {
     private preloadInterstitialIfAllowed(): void {
         if (!Platform.isInterstitialEnabled() || this.adsRemoved) return;
         Platform.preloadInterstitial();
+    }
+
+    /** Hide any visible banner (remove_ads, ineligible level, or leaving play). */
+    private hideBannerAd(): void {
+        this.bannerAllowedThisRound = false;
+        Platform.hideBanner();
+    }
+
+    /**
+     * Roll banner probability once per level start and show/hide accordingly.
+     * Levels 1–10 never show; from Lv. 11 a SHOW_CHANCE roll decides for that attempt.
+     */
+    private refreshBannerAd(): void {
+        if (this.adsRemoved || !Platform.isBannerEnabled()) {
+            this.hideBannerAd();
+            return;
+        }
+        this.bannerAllowedThisRound = shouldShowBanner(
+            this.level,
+            this.adsRemoved,
+            Platform.isBannerEnabled(),
+        );
+        if (this.bannerAllowedThisRound) {
+            Platform.showBanner();
+        } else {
+            Platform.hideBanner();
+        }
     }
 
     /** Hint requires a rewarded video unless free level, purchased, or the per-level ad cap is reached. */
@@ -1119,6 +1154,7 @@ export class GameApp extends Component {
         this.debugPage = 0;
         this.updateGuide();
         this.renderAll();
+        this.refreshBannerAd();
         if (this.debugMode) this.scheduleDebugAnalysis();
     }
 

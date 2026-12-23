@@ -109,6 +109,14 @@ public class AppActivity extends CocosActivity {
                 }
             } else if ("interstitial_show".equals(arg0)) {
                 handleInterstitialShow(payload);
+            } else if ("banner_show".equals(arg0)) {
+                if (playServicesManager != null) {
+                    playServicesManager.showBannerAd();
+                }
+            } else if ("banner_hide".equals(arg0)) {
+                if (playServicesManager != null) {
+                    playServicesManager.hideBannerAd();
+                }
             } else if ("billing_query".equals(arg0)) {
                 if (billingManager != null) billingManager.handleQuery(payload);
             } else if ("billing_purchase".equals(arg0)) {
@@ -224,6 +232,9 @@ public class AppActivity extends CocosActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (playServicesManager != null) {
+            playServicesManager.resumeBannerAd();
+        }
         SDKWrapper.shared().onResume();
         if (billingManager != null) {
             billingManager.onResume();
@@ -233,12 +244,18 @@ public class AppActivity extends CocosActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (playServicesManager != null) {
+            playServicesManager.pauseBannerAd();
+        }
         SDKWrapper.shared().onPause();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (playServicesManager != null) {
+            playServicesManager.destroyBannerAd();
+        }
         if (sPlayServicesManager == playServicesManager) {
             sPlayServicesManager = null;
         }

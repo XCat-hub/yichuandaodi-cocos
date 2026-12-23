@@ -10,6 +10,7 @@ export const ADMOB_STRING_NAMES = [
     'admob_app_id',
     'admob_rewarded_ad_unit_id',
     'admob_interstitial_ad_unit_id',
+    'admob_banner_ad_unit_id',
 ];
 
 export const ADMOB_IDS = {
@@ -17,11 +18,13 @@ export const ADMOB_IDS = {
         admob_app_id: 'ca-app-pub-3940256099942544~3347511713',
         admob_rewarded_ad_unit_id: 'ca-app-pub-3940256099942544/5224354917',
         admob_interstitial_ad_unit_id: 'ca-app-pub-3940256099942544/1033173712',
+        admob_banner_ad_unit_id: 'ca-app-pub-3940256099942544/6300978111',
     },
     release: {
         admob_app_id: 'ca-app-pub-4760444532791306~1511765784',
         admob_rewarded_ad_unit_id: 'ca-app-pub-4760444532791306/4431085936',
         admob_interstitial_ad_unit_id: 'ca-app-pub-4760444532791306/6264885663',
+        admob_banner_ad_unit_id: 'ca-app-pub-4760444532791306/3211543031',
     },
 };
 

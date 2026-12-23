@@ -12,14 +12,22 @@ AdMob ID 在 `native/engine/android/app/build.gradle` 的 `buildTypes` 中用 `r
   - `admob_app_id`：`ca-app-pub-3940256099942544~3347511713`
   - `admob_rewarded_ad_unit_id`：`ca-app-pub-3940256099942544/5224354917`
   - `admob_interstitial_ad_unit_id`：`ca-app-pub-3940256099942544/1033173712`
+  - `admob_banner_ad_unit_id`：`ca-app-pub-3940256099942544/6300978111`
 - **release**（含 `bundleRelease` 产出的 AAB）：Fruit Skewer 生产 ID
   - `admob_app_id`：`ca-app-pub-4760444532791306~1511765784`
   - `admob_rewarded_ad_unit_id`：`ca-app-pub-4760444532791306/4431085936`
   - `admob_interstitial_ad_unit_id`：`ca-app-pub-4760444532791306/6264885663`
+  - `admob_banner_ad_unit_id`：`ca-app-pub-4760444532791306/3211543031`
 
 `AndroidManifest.xml` 通过 `@string/admob_app_id` 读取 App ID，Java 代码按名字读取两个广告单元 ID，因此会自动取到当前 buildType 的值。
 `native/engine/android/res/values/admob_config.xml` 不再定义这三个 string；请不要在任何 `res/values*` 文件里重新添加，否则会与 `resValue` 产生 duplicate resources 错误。
 `native/engine/android/res/raw/keep.xml` 防止 release 的资源收缩删掉按名字读取的广告单元 ID。
+
+### Banner 展示规则
+- 第 1–10 关不展示 banner；从第 11 关起按概率展示。
+- 概率常量：`APP_CONFIG.BANNER.SHOW_CHANCE = 0.4`（40%），在每次关卡开始（`startLevel`）时掷一次骰，当次关卡尝试内不重掷。
+- 已购买 `remove_ads` 的用户永不展示；购买/恢复后若 banner 正在显示会立即隐藏。
+- Banner 贴在 Android Activity 底部（标准 `BANNER` 尺寸），位于游戏底部留白/花饰区域，不遮挡工具栏。
 `node tools/android.mjs` 会在运行 Gradle 前清理 `build/android/proj` 中旧导出残留的同名定义，并在导出的 `build.gradle` 缺少上述 `resValue` 时报错。
 - 同时在 AdMob 后台 **Privacy & messaging → European regulations (GDPR)** 中开启并发布同意消息（UMP 会自动读取该配置并向欧洲用户弹窗）。
 
@@ -103,5 +111,5 @@ AdMob ID 在 `native/engine/android/app/build.gradle` 的 `buildTypes` 中用 `r
   - *Device or other IDs*（Advertising ID / App instance ID — 用于 Analytics & Advertising）
   - *Approximate location*（由 AdMob/Firebase 基于 IP 推导 — 用于 Analytics & Advertising）
 - **传输加密**：是（Firebase & AdMob 全程 HTTPS/TLS）
-- **广告声明（Ads declaration）**：是，应用包含广告（AdMob 激励视频）
+- **广告声明（Ads declaration）**：是，应用包含广告（AdMob 激励视频 / 插屏 / Banner）
 - **目标受众（Target audience）**：建议选择 **13+ / 16+ / 18+**（非面向儿童的 Families 计划），与 UMP `setTagForUnderAgeOfConsent(false)` 保持一致。

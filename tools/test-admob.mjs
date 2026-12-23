@@ -25,7 +25,7 @@ function walk(dir, out = []) {
     return out;
 }
 
-// 1. 仓库 native 资源中不能再定义这三个 string。
+// 1. 仓库 native 资源中不能再定义这些 AdMob string。
 for (const file of walk(join(android, 'res'))) {
     if (!file.endsWith('.xml')) continue;
     const xml = readFileSync(file, 'utf8');
@@ -41,14 +41,16 @@ assert.deepEqual(ADMOB_IDS.debug, {
     admob_app_id: 'ca-app-pub-3940256099942544~3347511713',
     admob_rewarded_ad_unit_id: 'ca-app-pub-3940256099942544/5224354917',
     admob_interstitial_ad_unit_id: 'ca-app-pub-3940256099942544/1033173712',
+    admob_banner_ad_unit_id: 'ca-app-pub-3940256099942544/6300978111',
 });
 assert.deepEqual(ADMOB_IDS.release, {
     admob_app_id: 'ca-app-pub-4760444532791306~1511765784',
     admob_rewarded_ad_unit_id: 'ca-app-pub-4760444532791306/4431085936',
     admob_interstitial_ad_unit_id: 'ca-app-pub-4760444532791306/6264885663',
+    admob_banner_ad_unit_id: 'ca-app-pub-4760444532791306/3211543031',
 });
 // 旧配置（没有 resValue）应被判定为不合格。
-assert.ok(checkGradleAdmobIds('android { buildTypes { release { } debug { } } }').length >= 6);
+assert.ok(checkGradleAdmobIds('android { buildTypes { release { } debug { } } }').length >= 8);
 
 // 3. Manifest 通过 @string/admob_app_id 读取 App ID。
 const manifest = readFileSync(join(android, 'app/AndroidManifest.xml'), 'utf8');

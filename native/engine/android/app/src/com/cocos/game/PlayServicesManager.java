@@ -11,7 +11,10 @@ import androidx.annotation.NonNull;
 import com.cocos.lib.CocosHelper;
 import com.cocos.lib.JsbBridge;
 import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
@@ -19,6 +22,11 @@ import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
@@ -31,13 +39,14 @@ import java.util.Iterator;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Manages Google UMP (GDPR consent), AdMob Rewarded Ads, and Firebase Analytics on Android.
+ * Manages Google UMP (GDPR consent), AdMob Rewarded / Interstitial / Banner ads, and Firebase Analytics on Android.
  * Fails gracefully when google-services.json is not yet present or when offline.
  */
 public final class PlayServicesManager {
     private static final String TAG = "FruitSkewerPlay";
     private static final String FALLBACK_TEST_REWARDED_ID = "ca-app-pub-3940256099942544/5224354917";
     private static final String FALLBACK_TEST_INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712";
+    private static final String FALLBACK_TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
 
     private final Activity activity;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -49,6 +58,9 @@ public final class PlayServicesManager {
     private volatile boolean loadingRewardedAd = false;
     private volatile InterstitialAd interstitialAd;
     private volatile boolean loadingInterstitialAd = false;
+    private volatile AdView bannerAdView;
+    private volatile boolean bannerVisibleRequested = false;
+    private volatile boolean loadingBannerAd = false;
     private volatile boolean privacyOptionsRequired = false;
 
     public PlayServicesManager(Activity activity) {
@@ -408,4 +420,146 @@ public final class PlayServicesManager {
     private void sendInterstitialResult(int requestId, String status) {
         sendToJs("interstitial_result", "{\"requestId\":" + requestId + ",\"status\":\"" + status + "\"}");
     }
+
+    // ==================== Banner ====================
+
+    private String resolveBannerAdUnitId() {
+        try {
+            int resId = activity.getResources().getIdentifier(
+                "admob_banner_ad_unit_id",
+                "string",
+                activity.getPackageName()
+            );
+            if (resId != 0) {
+                String id = activity.getString(resId);
+                if (id != null && !id.isEmpty()) return id;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Cannot read admob_banner_ad_unit_id: " + t.getMessage());
+        }
+        return FALLBACK_TEST_BANNER_ID;
+    }
+
+    public void showBannerAd() {
+        mainHandler.post(() -> {
+            bannerVisibleRequested = true;
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (consentInformation != null && !consentInformation.canRequestAds()) {
+                Log.i(TAG, "Banner skipped: canRequestAds=false");
+                return;
+            }
+            ensureBannerAdView();
+            AdView view = bannerAdView;
+            if (view == null) return;
+            view.setVisibility(View.VISIBLE);
+            if (!loadingBannerAd && !view.isLoading()) {
+                // Reload when becoming visible so a stale empty view can recover.
+                loadBannerAd();
+            }
+        });
+    }
+
+    public void hideBannerAd() {
+        mainHandler.post(() -> {
+            bannerVisibleRequested = false;
+            AdView view = bannerAdView;
+            if (view != null) {
+                view.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    private void ensureBannerAdView() {
+        if (bannerAdView != null) return;
+        try {
+            AdView adView = new AdView(activity);
+            adView.setAdSize(AdSize.BANNER);
+            adView.setAdUnitId(resolveBannerAdUnitId());
+            adView.setVisibility(View.GONE);
+            adView.setAdListener(new AdListener() {
+                @Override
+                public void onAdLoaded() {
+                    loadingBannerAd = false;
+                    Log.i(TAG, "Banner loaded.");
+                    if (!bannerVisibleRequested && bannerAdView != null) {
+                        bannerAdView.setVisibility(View.GONE);
+                    }
+                }
+
+                @Override
+                public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                    loadingBannerAd = false;
+                    Log.w(TAG, "Banner failed to load: " + loadAdError.getMessage());
+                }
+            });
+
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+            );
+            ViewGroup root = activity.findViewById(android.R.id.content);
+            if (root == null) {
+                Log.w(TAG, "Banner: content root missing");
+                return;
+            }
+            root.addView(adView, params);
+            bannerAdView = adView;
+            loadBannerAd();
+        } catch (Throwable t) {
+            Log.w(TAG, "Banner AdView setup failed: " + t.getMessage());
+            bannerAdView = null;
+        }
+    }
+
+    private void loadBannerAd() {
+        if (loadingBannerAd) return;
+        if (consentInformation != null && !consentInformation.canRequestAds()) return;
+        final AdView view = bannerAdView;
+        if (view == null) return;
+        loadingBannerAd = true;
+        try {
+            view.loadAd(new AdRequest.Builder().build());
+        } catch (Throwable t) {
+            loadingBannerAd = false;
+            Log.w(TAG, "Banner load exception: " + t.getMessage());
+        }
+    }
+
+    public void pauseBannerAd() {
+        mainHandler.post(() -> {
+            AdView view = bannerAdView;
+            if (view != null) {
+                try { view.pause(); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    public void resumeBannerAd() {
+        mainHandler.post(() -> {
+            AdView view = bannerAdView;
+            if (view != null) {
+                try { view.resume(); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    public void destroyBannerAd() {
+        mainHandler.post(() -> {
+            bannerVisibleRequested = false;
+            AdView view = bannerAdView;
+            bannerAdView = null;
+            loadingBannerAd = false;
+            if (view != null) {
+                try {
+                    ViewGroup parent = (ViewGroup) view.getParent();
+                    if (parent != null) parent.removeView(view);
+                    view.destroy();
+                } catch (Throwable t) {
+                    Log.w(TAG, "Banner destroy failed: " + t.getMessage());
+                }
+            }
+        });
+    }
+
 }

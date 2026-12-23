@@ -4,6 +4,7 @@
  * - InterstitialPacer decides when an interstitial may be shown between rounds.
  * - RewardedUsageTracker enforces per-level hint and per-round rescue ad caps.
  * - rewardedOutcomeGrants decides whether a rewarded result unlocks the hint / rescue.
+ * - shouldShowBanner gates banner eligibility (level threshold, remove_ads, probability).
  * - RemoveAdsEntitlement caches the remove_ads purchase locally.
  */
 import { APP_CONFIG } from './AppConfig';
@@ -127,6 +128,32 @@ export interface EntitlementQueryLike {
     owned: boolean;
     /** True when Google Play answered the query; false when offline / Play unavailable. */
     online: boolean;
+}
+
+
+/**
+ * Banner eligibility: levels 1–FREE_LEVEL_COUNT (indices 0 .. FREE_LEVEL_COUNT-1) never show.
+ * From the next level onward, SHOW_CHANCE is rolled once per level start (inject `random` for tests).
+ */
+export function isBannerLevelEligible(
+    levelIndex: number,
+    freeLevelCount: number = APP_CONFIG.BANNER.FREE_LEVEL_COUNT,
+): boolean {
+    return levelIndex >= freeLevelCount;
+}
+
+export function shouldShowBanner(
+    levelIndex: number,
+    adsRemoved: boolean,
+    enabled: boolean,
+    chance: number = APP_CONFIG.BANNER.SHOW_CHANCE,
+    random: () => number = Math.random,
+): boolean {
+    if (!enabled || adsRemoved) return false;
+    if (!isBannerLevelEligible(levelIndex)) return false;
+    if (!(chance > 0)) return false;
+    if (chance >= 1) return true;
+    return random() < chance;
 }
 
 export class RemoveAdsEntitlement {

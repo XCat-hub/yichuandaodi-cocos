@@ -40,6 +40,20 @@ export const APP_CONFIG = {
         TIMEOUT_MS: 120_000,
     },
 
+    /**
+     * Banner ads (Google Play / AdMob).
+     * Levels 1–10 (0-based indices 0–9) never show a banner; from Lv. 11 (index >= FREE_LEVEL_COUNT) a
+     * banner may appear with SHOW_CHANCE probability, rolled once when the level starts.
+     */
+    BANNER: {
+        /** Master switch for banner ads. */
+        ENABLED: true,
+        /** No banners while the current level index is within the first N levels (levels 1–10). */
+        FREE_LEVEL_COUNT: 10,
+        /** Probability [0, 1] of showing a banner when the level is eligible. Rolled once per level start. */
+        SHOW_CHANCE: 0.4,
+    },
+
     /** Google Play Billing one-time product that removes ads. */
     BILLING: {
         REMOVE_ADS_PRODUCT_ID: 'remove_ads',

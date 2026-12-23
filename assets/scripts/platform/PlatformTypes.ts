@@ -62,6 +62,9 @@ export interface PlatformAdapter {
     isInterstitialEnabled(): boolean;
     preloadInterstitial(): void;
     showInterstitial(placement: InterstitialPlacement): Promise<InterstitialOutcome>;
+    isBannerEnabled(): boolean;
+    showBanner(): void;
+    hideBanner(): void;
     isBillingSupported(): boolean;
     queryRemoveAdsEntitlement(): Promise<EntitlementQueryResult>;
     purchaseRemoveAds(): Promise<BillingFlowResult>;

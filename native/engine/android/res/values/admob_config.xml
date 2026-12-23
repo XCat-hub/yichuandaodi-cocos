@@ -3,11 +3,12 @@
     <!--
         Google Mobile Ads (AdMob) Configuration.
 
-        admob_app_id, admob_rewarded_ad_unit_id and admob_interstitial_ad_unit_id are defined
-        per buildType with resValue in native/engine/android/app/build.gradle:
+        admob_app_id, admob_rewarded_ad_unit_id, admob_interstitial_ad_unit_id and
+        admob_banner_ad_unit_id are defined per buildType with resValue in
+        native/engine/android/app/build.gradle:
           - debug:   Google official TEST IDs
           - release: Fruit Skewer production IDs
-        Do NOT define these three strings in any res/values file, otherwise the Android build
+        Do NOT define these strings in any res/values file, otherwise the Android build
         fails with duplicate resources (resValue vs. values XML).
     -->
 </resources>

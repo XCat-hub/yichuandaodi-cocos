@@ -88,6 +88,7 @@ android {
             resValue "string", "admob_app_id", '"ca-app-pub-4760444532791306~1511765784"'
             resValue "string", "admob_rewarded_ad_unit_id", '"ca-app-pub-4760444532791306/4431085936"'
             resValue "string", "admob_interstitial_ad_unit_id", '"ca-app-pub-4760444532791306/6264885663"'
+            resValue "string", "admob_banner_ad_unit_id", '"ca-app-pub-4760444532791306/3211543031"'
 
             debuggable false
             jniDebuggable false
@@ -117,6 +118,7 @@ android {
             resValue "string", "admob_app_id", '"ca-app-pub-3940256099942544~3347511713"'
             resValue "string", "admob_rewarded_ad_unit_id", '"ca-app-pub-3940256099942544/5224354917"'
             resValue "string", "admob_interstitial_ad_unit_id", '"ca-app-pub-3940256099942544/1033173712"'
+            resValue "string", "admob_banner_ad_unit_id", '"ca-app-pub-3940256099942544/6300978111"'
 
             debuggable true
             jniDebuggable true

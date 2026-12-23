@@ -281,6 +281,19 @@ export class WeChatAdapter implements PlatformAdapter {
         return Promise.resolve('unavailable');
     }
 
+
+    isBannerEnabled(): boolean {
+        return false;
+    }
+
+    showBanner(): void {
+        // no-op
+    }
+
+    hideBanner(): void {
+        // no-op
+    }
+
     isBillingSupported(): boolean {
         return false;
     }

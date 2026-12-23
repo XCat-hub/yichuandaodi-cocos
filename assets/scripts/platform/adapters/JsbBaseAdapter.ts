@@ -58,6 +58,8 @@ interface PendingAdRequest {
  * - "open_url"        : string (https://...)
  * - "interstitial_load" : ""
  * - "interstitial_show" : JSON { requestId: number, placement: "win_next" | "win_replay" | "loss_restart" }
+ * - "banner_show"     : ""
+ * - "banner_hide"     : ""
  * - "billing_query"   : JSON { requestId: number }
  * - "billing_purchase": JSON { requestId: number, productId: string }
  * - "billing_restore" : JSON { requestId: number }
@@ -353,6 +355,32 @@ export abstract class JsbBaseAdapter implements PlatformAdapter {
                 finish('unavailable', 'bridge_error');
             }
         });
+    }
+
+    // ==================== Banner (Android / AdMob) ====================
+
+    isBannerEnabled(): boolean {
+        return this.id === 'android' && APP_CONFIG.BANNER.ENABLED;
+    }
+
+    showBanner(): void {
+        if (!this.isBannerEnabled() || !this.nativeBridgeAvailable()) return;
+        this.logEvent('ad_banner_show_request');
+        try {
+            native.bridge.sendToNative('banner_show', '');
+        } catch {
+            // ignore
+        }
+    }
+
+    hideBanner(): void {
+        // Only Android implements the banner bridge; skip other native shells.
+        if (!this.isBannerEnabled() || !this.nativeBridgeAvailable()) return;
+        try {
+            native.bridge.sendToNative('banner_hide', '');
+        } catch {
+            // ignore
+        }
     }
 
     // ==================== Google Play Billing (remove_ads) ====================
