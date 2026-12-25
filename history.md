@@ -201,12 +201,14 @@
 - 找出应用自身使用该隐私政策 URL 的全部位置并指向该 Google 文档。上架说明文档仅在它记录了应用当前隐私政策 URL 时才改，不改写无关的上架步骤。
 - 不改广告、计费或其他行为；不发布到 Google Play；不提交密钥。
 - 打开 Pull Request，不合并，不直接推送到 main。
+- 随后改为：隐私政策 URL 更新后直接合入 main，并将 main 推送到 GitHub；若已打开 Pull Request 则合并该 PR。不发布到 Google Play。
 
 ### 方案
 
 - 应用内 Android / iOS / Web 的「隐私政策」按钮最终都读取 `assets/scripts/platform/AppConfig.ts` 的 `APP_CONFIG.PRIVACY_POLICY_URL`，再经 `JsbBaseAdapter.openPrivacyPolicy()` 或 `WebAdapter.openPrivacyPolicy()` 打开。微信小游戏走 `wx.openPrivacyContract()`，不使用该 URL。
 - 只改 `AppConfig.ts` 中这一处常量。`docs/play-store-setup.md` 与 `docs/app-store-setup.md` 写的是托管 `docs/privacy-policy.html` 的上架步骤，没有把 `example.com` 记为应用当前链接，因此不改。
 - 不改广告、计费、原生 `open_url` 实现或其他配置。
+- 按后续要求将上述提交合入 `main` 并推送到 GitHub，不发布到 Google Play。
 
 ### 改动
 
@@ -217,4 +219,6 @@
 
 - 全仓库检索确认应用代码中不再出现 `https://example.com/fruit-skewer/privacy-policy.html`。
 - 公开导出该 Google 文档文本，确认标题为 “Privacy Policy — Fruit Skewer”，且无需登录即可读取。
+- `npm test` 通过。
 - 未在 Cocos 编辑器或真机上点击「隐私政策」按钮。
+- 按后续要求将变更合入 main 并推送到 GitHub。
