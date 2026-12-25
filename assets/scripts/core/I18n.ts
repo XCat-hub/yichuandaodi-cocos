@@ -64,6 +64,11 @@ export interface I18nStrings {
     hintConfirmWatchAd: string;
     hintConfirmCancel: string;
 
+    undoConfirmTitle: string;
+    undoConfirmMessage: (count: number) => string;
+    undoConfirmWatchAd: (count: number) => string;
+    tipUndoUnlocked: (count: number) => string;
+
     helpTitle: string;
     helpBody: string;
     helpGotIt: string;
@@ -169,6 +174,11 @@ const EN: I18nStrings = {
     hintConfirmMessage: 'Watch a short video to reveal\nthe next winning move.',
     hintConfirmWatchAd: 'Watch Ad · Hint',
     hintConfirmCancel: 'Cancel',
+
+    undoConfirmTitle: 'Unlock Undos',
+    undoConfirmMessage: (count) => `Free undos used up for this round.\nWatch a short video to unlock ${count} undos.`,
+    undoConfirmWatchAd: (count) => `Watch Ad · +${count} Undos`,
+    tipUndoUnlocked: (count) => `Unlocked ${count} undos!`,
 
     helpTitle: 'How to Play',
     helpBody:
@@ -282,6 +292,11 @@ const ZH: I18nStrings = {
     hintConfirmMessage: '观看短视频，获得下一步清盘指引',
     hintConfirmWatchAd: '看广告获取提示',
     hintConfirmCancel: '取消',
+
+    undoConfirmTitle: '解锁撤销',
+    undoConfirmMessage: (count) => `本局免费撤销已用完\n观看短视频可解锁 ${count} 次撤销`,
+    undoConfirmWatchAd: (count) => `看广告 +${count} 次撤销`,
+    tipUndoUnlocked: (count) => `已解锁 ${count} 次撤销`,
 
     helpTitle: '怎么玩？',
     helpBody:

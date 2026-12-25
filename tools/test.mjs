@@ -680,6 +680,31 @@ const {
         u.startRound(5);
         assert.equal(u.rescueCapReached(5), false, 'new round resets rescues');
         assert.equal(u.hintCapReached(5), true, 'hint cap survives restarts of the level');
+
+        // Undo: 2 free per round, 1 ad unlocks 3 undos, max 2 ads per round
+        u.startRound(5);
+        assert.equal(u.undoNeedsAd(5), false);
+        assert.equal(u.freeUndosRemaining(5), 2);
+        u.consumeUndo(5);
+        assert.equal(u.undoNeedsAd(5), false);
+        u.consumeUndo(5);
+        assert.equal(u.freeUndosRemaining(5), 0);
+        assert.equal(u.undoNeedsAd(5), true, '3rd undo requires an ad');
+
+        u.grantAdUndos(5, true);
+        assert.equal(u.availableUnlockedUndos(5), 3);
+        assert.equal(u.undoNeedsAd(5), false);
+        u.consumeUndo(5); u.consumeUndo(5); u.consumeUndo(5);
+        assert.equal(u.undoNeedsAd(5), true, 'ad required again after 3 unlocked undos');
+
+        u.grantAdUndos(5, true);
+        assert.equal(u.undoCapReached(5), true, '2 undo ads per round');
+        u.consumeUndo(5); u.consumeUndo(5); u.consumeUndo(5);
+        assert.equal(u.undoNeedsAd(5), false, 'cap reached -> further undos are free');
+
+        u.startRound(5);
+        assert.equal(u.freeUndosRemaining(5), 2, 'new round resets free undos');
+        assert.equal(u.undoCapReached(5), false, 'new round resets undo ad cap');
     }
 
     // Rewarded outcomes: completed or unavailable grants; early close does not.

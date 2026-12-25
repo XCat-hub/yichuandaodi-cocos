@@ -180,6 +180,8 @@ export class GameApp extends Component {
     private hintBtn!: ToolBtnRef;
     private hintAdIcon!: Node;
     private hintTextLabel!: Label;
+    private undoAdIcon!: Node;
+    private undoTextLabel!: Label;
 
     // Game state
     private saves!: SaveManager;
@@ -396,6 +398,13 @@ export class GameApp extends Component {
         if (this.adsRemoved) return false;
         if (this.rewardedUsage.rescueCapReached(this.level)) return false;
         return Platform.isRewardedAdEnabled();
+    }
+
+    /** Undo requires a rewarded video unless free level, purchased, free/unlocked credits left, or cap reached. */
+    private undoNeedsAd(): boolean {
+        if (this.adsRemoved) return false;
+        if (!this.usesRewardedAd()) return false;
+        return this.rewardedUsage.undoNeedsAd(this.level);
     }
 
     private async maybeShowInterstitial(trigger: InterstitialTrigger, finishedLevel: number): Promise<void> {
@@ -1002,6 +1011,18 @@ export class GameApp extends Component {
                     2,
                 ).node;
                 this.hintAdIcon.active = false;
+            } else if (id === 'UndoBtn') {
+                this.undoTextLabel = textLabel;
+                this.undoAdIcon = createSprite(
+                    'RewardedVideoIcon',
+                    btn,
+                    this.assets.get('icon_video_warm'),
+                    34,
+                    34,
+                    61,
+                    2,
+                ).node;
+                this.undoAdIcon.active = false;
             }
             const ref: ToolBtnRef = { node: btn, label: textLabel, opacity, disabled: false };
             this.bindPress(btn, () => {
@@ -1159,16 +1180,67 @@ export class GameApp extends Component {
     }
 
     private undoMove(): void {
+        if (this.busy || this.adShowing || this.autoPlaying || this.session.steps === 0) return;
+        if (this.undoNeedsAd()) {
+            Platform.haptic('light');
+            this.showUndoConfirmDialog(this.session.status === 'lost');
+            return;
+        }
+        this.performUndo(false);
+    }
+
+    private performUndo(viaAd: boolean): void {
         if (this.busy || this.adShowing || this.autoPlaying || !this.session.undo()) return;
+        if (!viaAd && !this.adsRemoved && this.usesRewardedAd()) {
+            this.rewardedUsage.consumeUndo(this.level);
+        }
         this.saves.commit(this.session);
         Platform.logEvent('move_undo', {
             level: this.level + 1,
             step_after: this.session.steps,
+            via_ad: viaAd ? 1 : 0,
         });
         this.audio.playUndo();
         Platform.haptic('light');
         this.updateGuide();
         this.renderAll();
+    }
+
+    private async showRewardedUndo(fromLoss: boolean): Promise<void> {
+        this.adShowing = true;
+        this.renderAll();
+        this.setTip(this.t.tipAdLoading);
+        const outcome = await Platform.showRewardedAd('undo');
+        if (!this.isValid) return;
+        this.adShowing = false;
+        this.renderAll();
+
+        if (rewardedOutcomeGrants(outcome)) {
+            if (outcome === 'rewarded') {
+                this.rewardedUsage.grantAdUndos(this.level, true);
+                this.interstitialPacer.noteRewardedCompleted(Date.now());
+            } else {
+                this.rewardedUsage.grantAdUndos(this.level, false);
+                Platform.logEvent('ad_rewarded_fallback_grant', { placement: 'undo', level: this.level + 1 });
+            }
+            // Consume 1 credit immediately for the undo the player just requested.
+            this.rewardedUsage.consumeUndo(this.level);
+            this.performUndo(true);
+            this.showTransientTip(
+                outcome === 'unavailable'
+                    ? this.t.tipAdFallbackGranted
+                    : this.t.tipUndoUnlocked(APP_CONFIG.REWARDED.UNDOS_PER_AD),
+                2.2,
+            );
+        } else if (outcome === 'dismissed') {
+            this.showTransientTip(this.t.tipAdDismissed, 2.5);
+            Platform.haptic('error');
+            if (fromLoss && this.session.status === 'lost') this.showLossDialog();
+        } else {
+            this.showTransientTip(this.t.tipAdUnavailable, 2.5);
+            Platform.haptic('error');
+            if (fromLoss && this.session.status === 'lost') this.showLossDialog();
+        }
     }
 
     // Fade guidance from a complete demonstration to one suggested opening.
@@ -1402,6 +1474,14 @@ export class GameApp extends Component {
         const hintIcon = this.hintBtn.node.getChildByName('Icon');
         if (hintIcon) hintIcon.setPosition(hintNeedsAd ? -61 : -50, 2, 0);
         if (hintNeedsAd) this.hintAdIcon.setPosition(61, 2, 0);
+
+        const undoNeedsAd = this.session.steps > 0 && this.undoNeedsAd();
+        this.undoAdIcon.active = undoNeedsAd;
+        this.undoTextLabel.node.setPosition(undoNeedsAd ? -1 : 24, 2, 0);
+        this.undoTextLabel.node.getComponent(UITransform)?.setContentSize(undoNeedsAd ? 84 : 112, 50);
+        const undoIcon = this.undoBtn.node.getChildByName('Icon');
+        if (undoIcon) undoIcon.setPosition(undoNeedsAd ? -61 : -50, 2, 0);
+        if (undoNeedsAd) this.undoAdIcon.setPosition(61, 2, 0);
 
         const minSteps = getLevelMinSteps(this.level);
         if (this.level === 0 && this.session.steps === 0) {
@@ -2267,6 +2347,139 @@ export class GameApp extends Component {
                       w: 596,
                       x: 0,
                       onClick: () => {},
+                  },
+              ];
+        for (const sb of subButtons) {
+            const btnNode = createUINode(sb.id, this.dialogCard, sb.w, 88, sb.x, subY);
+            drawPanel(btnNode, {
+                w: sb.w,
+                h: 88,
+                r: 40,
+                borderWidth: 4,
+                fill: '#fff1cb',
+                border: '#d09257',
+                bottomShadow: '#ba7440',
+                bottomShadowH: 6,
+                insetBottom: '#ffda95',
+                topHighlight: '#fffdf1',
+            });
+            createLabel('Text', btnNode, {
+                text: sb.label,
+                size: 32,
+                color: '#81411d',
+                w: sb.w - 28,
+                h: 52,
+                shrink: true,
+            });
+            this.bindPress(btnNode, () => {
+                this.closeDialog();
+                sb.onClick();
+            });
+        }
+
+        this.animateDialog();
+    }
+
+    private showUndoConfirmDialog(fromLoss = false): void {
+        const count = APP_CONFIG.REWARDED.UNDOS_PER_AD;
+        const cardW = 704;
+        const cardH = 640;
+        this.prepareDialog(cardW, cardH, 66);
+
+        const artY = cardH * 0.5 - 90;
+        createSprite('Art_0', this.dialogCard, this.assets.get('icon_undo'), 112, 112, 0, artY);
+        for (const dir of [-1, 1]) {
+            const x = dir * 98;
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 44, 44, x, artY + 22);
+            createSprite('Twinkle', this.dialogCard, this.assets.get('spark'), 26, 26, x + dir * 20, artY - 18);
+        }
+
+        const headingY = artY - 98;
+        createLabel('Heading', this.dialogCard, {
+            text: this.t.undoConfirmTitle,
+            size: 48,
+            color: '#713621',
+            w: cardW - 80,
+            h: 64,
+            y: headingY,
+            shrink: true,
+        });
+
+        createLabel('Message', this.dialogCard, {
+            text: this.t.undoConfirmMessage(count),
+            size: 30,
+            color: '#713621',
+            bold: false,
+            w: cardW - 84,
+            h: 96,
+            y: headingY - 96,
+            align: Label.HorizontalAlign.CENTER,
+            wrap: true,
+            lineHeight: 42,
+        });
+
+        const watchBtnW = 596;
+        const watchBtnY = -cardH * 0.5 + 196;
+        const watchBtn = createUINode('WatchUndoAdBtn', this.dialogCard, watchBtnW, 96, 0, watchBtnY);
+        drawActionButton(watchBtn, watchBtnW, true);
+        const watchText = this.t.undoConfirmWatchAd(count);
+        const watchTextWidth =
+            this.lang === 'zh' ? watchText.length * 32 : Math.min(watchBtnW - 110, watchText.length * 19.2);
+        const watchIconSize = 44;
+        const watchIconGap = 16;
+        createLabel('Text', watchBtn, {
+            text: watchText,
+            size: 35,
+            color: '#ffffff',
+            w: watchTextWidth + 16,
+            h: 60,
+            x: (watchIconSize + watchIconGap) * 0.5,
+            shrink: true,
+        });
+        createSprite(
+            'RewardedVideoIcon',
+            watchBtn,
+            this.assets.get('icon_video_light'),
+            watchIconSize,
+            watchIconSize,
+            -(watchTextWidth + watchIconGap) * 0.5,
+            0,
+        );
+        this.bindPress(watchBtn, () => {
+            this.closeDialog();
+            void this.showRewardedUndo(fromLoss);
+        });
+
+        const subY = -cardH * 0.5 + 84;
+        const showRemoveAds = Platform.isBillingSupported() && !this.adsRemoved;
+        const subButtons = showRemoveAds
+            ? [
+                  {
+                      id: 'RemoveAdsUndoBtn',
+                      label: this.t.settingsRemoveAds,
+                      w: 286,
+                      x: -155,
+                      onClick: () => void this.purchaseRemoveAds(),
+                  },
+                  {
+                      id: 'CancelUndoBtn',
+                      label: this.t.hintConfirmCancel,
+                      w: 286,
+                      x: 155,
+                      onClick: () => {
+                          if (fromLoss && this.session.status === 'lost') this.showLossDialog();
+                      },
+                  },
+              ]
+            : [
+                  {
+                      id: 'CancelUndoBtn',
+                      label: this.t.hintConfirmCancel,
+                      w: 596,
+                      x: 0,
+                      onClick: () => {
+                          if (fromLoss && this.session.status === 'lost') this.showLossDialog();
+                      },
                   },
               ];
         for (const sb of subButtons) {

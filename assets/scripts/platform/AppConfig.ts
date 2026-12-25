@@ -18,6 +18,12 @@ export const APP_CONFIG = {
         MAX_AD_HINTS_PER_LEVEL: 3,
         /** Ad-based rescues per round (attempt); once reached, further rescues in that round are free. */
         MAX_AD_RESCUES_PER_ROUND: 2,
+        /** Free undos allowed at the start of each round before an ad is required. */
+        FREE_UNDOS_PER_ROUND: 2,
+        /** Number of undos unlocked per completed rewarded video. */
+        UNDOS_PER_AD: 3,
+        /** Ad-based undo unlocks per round; once reached, further undos in that round are free. */
+        MAX_AD_UNDOS_PER_ROUND: 2,
     },
 
     /** Interstitial pacing (Google Play). */

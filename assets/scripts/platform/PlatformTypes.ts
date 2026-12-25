@@ -1,7 +1,7 @@
 export type PlatformId = 'android' | 'ios' | 'wechat' | 'web';
 
 export type HapticStyle = 'light' | 'medium' | 'heavy' | 'success' | 'error';
-export type RewardedAdPlacement = 'hint' | 'rescue';
+export type RewardedAdPlacement = 'hint' | 'rescue' | 'undo';
 export type RewardedAdOutcome = 'rewarded' | 'dismissed' | 'unavailable';
 export type InterstitialPlacement = 'win_next' | 'win_replay' | 'loss_restart';
 export type InterstitialOutcome = 'shown' | 'unavailable';

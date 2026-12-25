@@ -79,6 +79,10 @@ export class RewardedUsageTracker {
     private readonly adHintsByLevel = new Map<number, number>();
     private rescueRoundLevel = -1;
     private adRescuesThisRound = 0;
+    private undoRoundLevel = -1;
+    private freeUndosUsedThisRound = 0;
+    private unlockedUndosRemaining = 0;
+    private adUndosThisRound = 0;
 
     noteAdHint(levelIndex: number): void {
         this.adHintsByLevel.set(levelIndex, this.adHints(levelIndex) + 1);
@@ -96,6 +100,10 @@ export class RewardedUsageTracker {
     startRound(levelIndex: number): void {
         this.rescueRoundLevel = levelIndex;
         this.adRescuesThisRound = 0;
+        this.undoRoundLevel = levelIndex;
+        this.freeUndosUsedThisRound = 0;
+        this.unlockedUndosRemaining = 0;
+        this.adUndosThisRound = 0;
     }
 
     noteAdRescue(levelIndex: number): void {
@@ -106,6 +114,51 @@ export class RewardedUsageTracker {
     rescueCapReached(levelIndex: number): boolean {
         if (this.rescueRoundLevel !== levelIndex) return false;
         return this.adRescuesThisRound >= APP_CONFIG.REWARDED.MAX_AD_RESCUES_PER_ROUND;
+    }
+
+    private ensureUndoRound(levelIndex: number): void {
+        if (this.undoRoundLevel !== levelIndex) this.startRound(levelIndex);
+    }
+
+    undoCapReached(levelIndex: number): boolean {
+        if (this.undoRoundLevel !== levelIndex) return false;
+        return this.adUndosThisRound >= APP_CONFIG.REWARDED.MAX_AD_UNDOS_PER_ROUND;
+    }
+
+    freeUndosRemaining(levelIndex: number): number {
+        this.ensureUndoRound(levelIndex);
+        return Math.max(0, APP_CONFIG.REWARDED.FREE_UNDOS_PER_ROUND - this.freeUndosUsedThisRound);
+    }
+
+    availableUnlockedUndos(levelIndex: number): number {
+        this.ensureUndoRound(levelIndex);
+        return this.unlockedUndosRemaining;
+    }
+
+    /** Whether the next undo on this level requires a rewarded video (ignoring remove_ads / adEnabled). */
+    undoNeedsAd(levelIndex: number): boolean {
+        this.ensureUndoRound(levelIndex);
+        if (this.undoCapReached(levelIndex)) return false;
+        if (this.freeUndosRemaining(levelIndex) > 0) return false;
+        if (this.unlockedUndosRemaining > 0) return false;
+        return true;
+    }
+
+    /** Consume one undo credit (free quota first, then ad-unlocked quota). */
+    consumeUndo(levelIndex: number): void {
+        this.ensureUndoRound(levelIndex);
+        if (this.freeUndosRemaining(levelIndex) > 0) {
+            this.freeUndosUsedThisRound += 1;
+        } else if (this.unlockedUndosRemaining > 0) {
+            this.unlockedUndosRemaining -= 1;
+        }
+    }
+
+    /** Unlock a batch of undos after a rewarded video (or offline fallback). */
+    grantAdUndos(levelIndex: number, countAd: boolean): void {
+        this.ensureUndoRound(levelIndex);
+        if (countAd) this.adUndosThisRound += 1;
+        this.unlockedUndosRemaining += APP_CONFIG.REWARDED.UNDOS_PER_AD;
     }
 }
 
