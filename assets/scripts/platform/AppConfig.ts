@@ -7,7 +7,7 @@ export const APP_CONFIG = {
     FREE_HINT_LEVEL_COUNT: 2,
 
     /** Hosted privacy policy URL opened from Help & Settings on Android / iOS / Web. */
-    PRIVACY_POLICY_URL: 'https://example.com/fruit-skewer/privacy-policy.html',
+    PRIVACY_POLICY_URL: 'https://docs.google.com/document/d/1n2xkW0SusUWd_jFpgbrQneCRAwHvDAdaMaKb6_EzNMo/view',
 
     /** Timeout (ms) waiting for a rewarded ad callback before unlocking UI safely. */
     REWARDED_AD_TIMEOUT_MS: 90_000,
