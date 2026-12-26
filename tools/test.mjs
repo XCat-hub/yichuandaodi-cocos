@@ -594,6 +594,7 @@ const {
         RemoveAdsEntitlement,
         RewardedUsageTracker,
         rewardedOutcomeGrants,
+        shouldUnlockAllLevels,
     } = await import('../assets/scripts/platform/AdPolicy.ts');
     const { APP_CONFIG } = await import('../assets/scripts/platform/AppConfig.ts');
 
@@ -718,13 +719,22 @@ const {
         const store = memory(values);
         const e = new RemoveAdsEntitlement(store);
         assert.equal(e.adsRemoved, false);
+        assert.equal(e.isPro, false);
+        assert.equal(shouldUnlockAllLevels(false, e.isPro), false);
+        assert.equal(shouldUnlockAllLevels(true, e.isPro), true, 'debug mode unlocks all levels');
         assert.equal(e.applyQuery({ owned: true, online: true }), true);
+        assert.equal(e.isPro, true);
+        assert.equal(shouldUnlockAllLevels(false, e.isPro), true, 'Pro (remove_ads) unlocks all levels');
         assert.equal(new RemoveAdsEntitlement(memory(values)).adsRemoved, true, 'cache persisted');
+        assert.equal(new RemoveAdsEntitlement(memory(values)).isPro, true, 'Pro cache persisted');
         assert.equal(e.applyQuery({ owned: false, online: false }), true, 'offline keeps cache');
         assert.equal(e.applyQuery({ owned: false, online: true }), false, 'online not-owned clears cache');
         assert.equal(new RemoveAdsEntitlement(memory(values)).adsRemoved, false);
+        assert.equal(e.isPro, false);
+        assert.equal(shouldUnlockAllLevels(false, e.isPro), false, 'revoked Pro re-locks gated levels');
         e.markOwned();
         assert.equal(new RemoveAdsEntitlement(memory(values)).adsRemoved, true);
+        assert.equal(e.isPro, true);
         assert.equal(values[key], undefined, 'entitlement does not touch the progress save');
         const corrupt = new RemoveAdsEntitlement(memory({ [APP_CONFIG.BILLING.ENTITLEMENT_STORAGE_KEY]: '{bad' }));
         assert.equal(corrupt.adsRemoved, false);

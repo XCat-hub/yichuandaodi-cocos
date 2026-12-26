@@ -62,6 +62,7 @@ import {
     RewardedUsageTracker,
     rewardedOutcomeGrants,
     shouldShowBanner,
+    shouldUnlockAllLevels,
 } from './platform/AdPolicy';
 import type { InterstitialTrigger } from './platform/AdPolicy';
 import { AudioManager } from './platform/AudioManager';
@@ -197,6 +198,10 @@ export class GameApp extends Component {
     private guide = -1;
     private dialogOpen = false;
     private helpDialogOpen = false;
+    private proDialogOpen = false;
+    private levelPickerOpen = false;
+    private levelPickerUpgraded = false;
+    private proReturnAction: (() => void) | null = null;
     private backExitArmed = false;
     private tipTimerToken = 0;
     private unsubNativeState: (() => void) | null = null;
@@ -268,6 +273,10 @@ export class GameApp extends Component {
             }
             if (this.helpDialogOpen && this.dialogOpen) {
                 this.showHelpDialog(false);
+            } else if (this.proDialogOpen && this.dialogOpen) {
+                this.showProDialog(this.proReturnAction, false);
+            } else if (this.levelPickerOpen && this.dialogOpen) {
+                this.showLevelPicker(this.levelPickerUpgraded, this.pickerChapter, false);
             }
         });
 
@@ -329,6 +338,14 @@ export class GameApp extends Component {
         return this.entitlement?.adsRemoved ?? false;
     }
 
+    private get isPro(): boolean {
+        return this.entitlement?.isPro ?? false;
+    }
+
+    private get allLevelsUnlocked(): boolean {
+        return shouldUnlockAllLevels(this.debugMode, this.isPro);
+    }
+
     private applyEntitlementQuery(result: { owned: boolean; online: boolean }): void {
         if (!this.entitlement) return;
         const before = this.entitlement.adsRemoved;
@@ -338,7 +355,13 @@ export class GameApp extends Component {
 
     private onEntitlementUpdated(): void {
         if (this.session) this.renderAll();
-        if (this.helpDialogOpen && this.dialogOpen) this.showHelpDialog(false);
+        if (this.helpDialogOpen && this.dialogOpen) {
+            this.showHelpDialog(false);
+        } else if (this.proDialogOpen && this.dialogOpen) {
+            this.showProDialog(this.proReturnAction, false);
+        } else if (this.levelPickerOpen && this.dialogOpen) {
+            this.showLevelPicker(this.levelPickerUpgraded, this.pickerChapter, false);
+        }
         this.preloadInterstitialIfAllowed();
         if (this.adsRemoved) {
             this.hideBannerAd();
@@ -426,7 +449,11 @@ export class GameApp extends Component {
     private setPurchaseFeedback(text: string): void {
         this.purchaseFeedback = text;
         this.showTransientTip(text, 2.5);
-        if (this.helpDialogOpen && this.dialogOpen) this.showHelpDialog(false);
+        if (this.helpDialogOpen && this.dialogOpen) {
+            this.showHelpDialog(false);
+        } else if (this.proDialogOpen && this.dialogOpen) {
+            this.showProDialog(this.proReturnAction, false);
+        }
     }
 
     private async purchaseRemoveAds(): Promise<void> {
@@ -489,8 +516,10 @@ export class GameApp extends Component {
         }
         if (this.busy || this.adShowing) return;
         if (this.dialogOpen) {
+            const ret = this.proDialogOpen ? this.proReturnAction : null;
             this.closeDialog();
-            if (this.session.status === 'won') this.continueAfterWin();
+            if (ret) ret();
+            else if (this.session.status === 'won') this.continueAfterWin();
             else if (this.session.status === 'lost') this.undoMove();
             return;
         }
@@ -1160,7 +1189,7 @@ export class GameApp extends Component {
 
     private startLevel(levelIdx: number): void {
         const isReset = levelIdx === this.level;
-        const next = isReset ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx, this.debugMode);
+        const next = isReset ? new GameSession(levelIdx) : this.saves.sessionForLevel(levelIdx, this.allLevelsUnlocked);
         if (!next) return;
         this.stopAutoPlay();
         this.session = next;
@@ -2070,6 +2099,9 @@ export class GameApp extends Component {
         this.gestureStart = null;
         this.dialogOpen = true;
         this.helpDialogOpen = false;
+        this.proDialogOpen = false;
+        this.levelPickerOpen = false;
+        this.proReturnAction = null;
         this.dialogLayer.active = true;
 
         // Redraw full-screen dimmed backdrop while layer is active so Graphics always flushes
@@ -2225,6 +2257,9 @@ export class GameApp extends Component {
             this.pickerChapter = getChapterIndex(this.level);
         }
         this.prepareDialog(744, 860, 56);
+        this.levelPickerOpen = true;
+        this.levelPickerUpgraded = upgraded;
+        const canOfferPro = Platform.isBillingSupported() && !this.allLevelsUnlocked;
         buildLevelPicker({
             card: this.dialogCard,
             assets: this.assets,
@@ -2232,7 +2267,13 @@ export class GameApp extends Component {
             lang: this.lang,
             chapter: this.pickerChapter,
             upgraded,
-            unlockAll: this.debugMode,
+            unlockAll: this.allLevelsUnlocked,
+            onOpenPro: canOfferPro
+                ? () => {
+                      Platform.haptic('light');
+                      this.showProDialog(() => this.showLevelPicker(upgraded, this.pickerChapter, false));
+                  }
+                : undefined,
             bindPress: this.bindPress.bind(this),
             selectLevel: (level) => {
                 this.closeDialog();
@@ -2320,17 +2361,20 @@ export class GameApp extends Component {
             void this.showRewardedHint();
         });
 
-        // Secondary row: Cancel (+ optional Remove Ads upsell when Play Billing is available)
+        // Secondary row: Cancel (+ optional Pro upsell when Play Billing is available)
         const subY = -cardH * 0.5 + 84;
-        const showRemoveAds = Platform.isBillingSupported() && !this.adsRemoved;
-        const subButtons = showRemoveAds
+        const showProUpsell = Platform.isBillingSupported() && !this.isPro;
+        const subButtons = showProUpsell
             ? [
                   {
-                      id: 'RemoveAdsHintBtn',
-                      label: this.t.settingsRemoveAds,
+                      id: 'GoProHintBtn',
+                      label: this.t.settingsProShort,
                       w: 286,
                       x: -155,
-                      onClick: () => void this.purchaseRemoveAds(),
+                      onClick: () =>
+                          this.showProDialog(() => {
+                              if (!this.isPro) this.showHintConfirmDialog();
+                          }),
                   },
                   {
                       id: 'CancelHintBtn',
@@ -2451,15 +2495,19 @@ export class GameApp extends Component {
         });
 
         const subY = -cardH * 0.5 + 84;
-        const showRemoveAds = Platform.isBillingSupported() && !this.adsRemoved;
-        const subButtons = showRemoveAds
+        const showProUpsell = Platform.isBillingSupported() && !this.isPro;
+        const subButtons = showProUpsell
             ? [
                   {
-                      id: 'RemoveAdsUndoBtn',
-                      label: this.t.settingsRemoveAds,
+                      id: 'GoProUndoBtn',
+                      label: this.t.settingsProShort,
                       w: 286,
                       x: -155,
-                      onClick: () => void this.purchaseRemoveAds(),
+                      onClick: () =>
+                          this.showProDialog(() => {
+                              if (!this.isPro) this.showUndoConfirmDialog(fromLoss);
+                              else if (fromLoss && this.session.status === 'lost') this.showLossDialog();
+                          }),
                   },
                   {
                       id: 'CancelUndoBtn',
@@ -2767,39 +2815,63 @@ export class GameApp extends Component {
             });
         }
 
-        // Remove ads (one-time purchase) + restore purchases (Google Play Billing)
+        // Pro upgrade (bundles no-ads + all levels, backed by remove_ads SKU) + restore purchases
         if (showStore) {
             const storeY = -cardH * 0.5 + 290;
             const storeBtnW = 286;
-            const owned = this.adsRemoved;
-            const storeButtons: Array<{ id: string; label: string; x: number; primary: boolean; onClick: () => void }> = [];
-            if (!owned) {
-                storeButtons.push({
-                    id: 'RemoveAdsBtn',
-                    label: this.t.settingsRemoveAds,
+            const owned = this.isPro;
+            const storeButtons: Array<{
+                id: string;
+                label: string;
+                x: number;
+                style: 'primary' | 'owned' | 'secondary';
+                onClick: () => void;
+            }> = [
+                {
+                    id: owned ? 'ProActiveBtn' : 'UpgradeProBtn',
+                    label: owned ? this.t.settingsProActive : this.t.settingsRemoveAds,
                     x: -152,
-                    primary: true,
-                    onClick: () => void this.purchaseRemoveAds(),
-                });
-            }
-            storeButtons.push({
-                id: 'RestorePurchasesBtn',
-                label: this.t.settingsRestorePurchases,
-                x: owned ? 0 : 152,
-                primary: false,
-                onClick: () => void this.restoreRemoveAds(),
-            });
+                    style: owned ? 'owned' : 'primary',
+                    onClick: () => {
+                        Platform.haptic('light');
+                        this.showProDialog(() => this.showHelpDialog(false));
+                    },
+                },
+                {
+                    id: 'RestorePurchasesBtn',
+                    label: this.t.settingsRestorePurchases,
+                    x: 152,
+                    style: 'secondary',
+                    onClick: () => void this.restoreRemoveAds(),
+                },
+            ];
             for (const sb of storeButtons) {
                 const btn = createUINode(sb.id, this.dialogCard, storeBtnW, 68, sb.x, storeY);
-                drawPanel(btn, sb.primary ? {
-                    w: storeBtnW, h: 68, r: 28, borderWidth: 3,
-                    fill: '#ff6546', border: '#cb4633', bottomShadow: '#b63e2a', bottomShadowH: 5,
-                } : {
-                    w: storeBtnW, h: 68, r: 28, borderWidth: 3,
-                    fill: '#fff1cb', border: '#d09257', bottomShadow: '#ba7440', bottomShadowH: 5,
-                });
+                drawPanel(
+                    btn,
+                    sb.style === 'primary'
+                        ? {
+                              w: storeBtnW, h: 68, r: 28, borderWidth: 3,
+                              fill: '#ffb929', border: '#c97808', bottomShadow: '#9e5a04', bottomShadowH: 5,
+                              topHighlight: '#ffe899',
+                          }
+                        : sb.style === 'owned'
+                          ? {
+                                w: storeBtnW, h: 68, r: 28, borderWidth: 3,
+                                fill: '#d6f6cf', border: '#51a676', bottomShadow: '#3f8a60', bottomShadowH: 5,
+                            }
+                          : {
+                                w: storeBtnW, h: 68, r: 28, borderWidth: 3,
+                                fill: '#fff1cb', border: '#d09257', bottomShadow: '#ba7440', bottomShadowH: 5,
+                            },
+                );
                 createLabel('Text', btn, {
-                    text: sb.label, size: 27, color: sb.primary ? '#ffffff' : '#713621', w: storeBtnW - 24, h: 44, shrink: true,
+                    text: sb.label,
+                    size: 27,
+                    color: sb.style === 'primary' ? '#6b2f06' : sb.style === 'owned' ? '#246445' : '#713621',
+                    w: storeBtnW - 24,
+                    h: 44,
+                    shrink: true,
                 });
                 this.bindPress(btn, () => {
                     if (this.purchaseBusy) return;
@@ -2875,6 +2947,283 @@ export class GameApp extends Component {
             shrink: true,
         });
         this.bindPress(okBtn, () => this.closeDialog());
+
+        if (animate) this.animateDialog();
+    }
+
+    private showProDialog(onClose: (() => void) | null = null, animate = true): void {
+        const owned = this.isPro;
+        const cardW = 716;
+        const cardH = 820;
+        this.prepareDialog(cardW, cardH, 62);
+        this.proDialogOpen = true;
+        this.proReturnAction = onClose;
+
+        // Top PRO golden emblem badge
+        const badgeY = cardH * 0.5 - 86;
+        const badge = createUINode('ProBadge', this.dialogCard, 174, 68, 0, badgeY);
+        drawPanel(badge, {
+            w: 174,
+            h: 68,
+            r: 34,
+            fill: '#ffb929',
+            border: '#c97808',
+            borderWidth: 4,
+            bottomShadow: '#9e5a04',
+            bottomShadowH: 6,
+            topHighlight: '#ffea9d',
+        });
+        createLabel('ProBadgeText', badge, {
+            text: 'PRO',
+            size: 38,
+            color: '#ffffff',
+            w: 148,
+            h: 52,
+            outlineColor: '#a65a04',
+            outlineWidth: 3,
+        });
+        for (const dir of [-1, 1]) {
+            createSprite('Glint', this.dialogCard, this.assets.get('spark'), 44, 44, dir * 130, badgeY + 14);
+            createSprite('Twinkle', this.dialogCard, this.assets.get('spark'), 26, 26, dir * 156, badgeY - 18);
+        }
+
+        // Title & subtitle
+        createLabel('Heading', this.dialogCard, {
+            text: this.t.proTitle,
+            size: 46,
+            color: '#713621',
+            w: cardW - 80,
+            h: 62,
+            y: 232,
+            shrink: true,
+        });
+        createLabel('Subtitle', this.dialogCard, {
+            text: this.t.proSubtitle,
+            size: 25,
+            color: '#9a540e',
+            bold: false,
+            w: cardW - 80,
+            h: 38,
+            y: 178,
+            shrink: true,
+        });
+
+        // Benefit rows
+        const benefits: Array<{
+            id: string;
+            y: number;
+            circleFill: string;
+            circleBorder: string;
+            iconKey: string;
+            iconTint?: string;
+            slash?: boolean;
+            title: string;
+            desc: string;
+        }> = [
+            {
+                id: 'BenefitNoAds',
+                y: 66,
+                circleFill: '#ffe6b6',
+                circleBorder: '#d09257',
+                iconKey: 'icon_video_warm',
+                slash: true,
+                title: this.t.proBenefitNoAdsTitle,
+                desc: this.t.proBenefitNoAdsDesc,
+            },
+            {
+                id: 'BenefitAllLevels',
+                y: -82,
+                circleFill: '#d8f5d1',
+                circleBorder: '#51a676',
+                iconKey: 'icon_grid',
+                iconTint: '#246445',
+                title: this.t.proBenefitLevelsTitle,
+                desc: this.t.proBenefitLevelsDesc(LEVEL_COUNT),
+            },
+        ];
+
+        for (const b of benefits) {
+            const row = createUINode(b.id, this.dialogCard, 616, 130, 0, b.y);
+            drawPanel(row, {
+                w: 616,
+                h: 130,
+                r: 26,
+                fill: '#fff7e1',
+                border: '#e2b97d',
+                borderWidth: 3,
+                bottomShadow: '#d8c29d66',
+                bottomShadowH: 4,
+            });
+            const iconWrap = createUINode('IconWrap', row, 82, 82, -234, 0);
+            drawCirclePanel(iconWrap, 38, b.circleFill, b.circleBorder, 3);
+            createSprite('Icon', iconWrap, this.assets.get(b.iconKey), 42, 42, 0, 0, b.iconTint);
+            if (b.slash) {
+                const sg = createUINode('Slash', iconWrap, 82, 82).addComponent(Graphics);
+                sg.strokeColor = hex('#df4832');
+                sg.lineWidth = 6;
+                sg.lineCap = Graphics.LineCap.ROUND;
+                sg.moveTo(-22, -22);
+                sg.lineTo(22, 22);
+                sg.stroke();
+            }
+            createLabel('Title', row, {
+                text: b.title,
+                size: 29,
+                color: '#713621',
+                w: 468,
+                h: 40,
+                x: 42,
+                y: 28,
+                align: Label.HorizontalAlign.LEFT,
+                shrink: true,
+            });
+            const { node: descNode, label: descLabel } = createLabel('Desc', row, {
+                text: b.desc,
+                size: 22,
+                color: '#8c5a32',
+                bold: false,
+                w: 468,
+                h: 64,
+                x: 42,
+                y: 4,
+                align: Label.HorizontalAlign.LEFT,
+                wrap: true,
+                lineHeight: 28,
+            });
+            descNode.getComponent(UITransform)!.setAnchorPoint(0.5, 1);
+            descLabel.verticalAlign = Label.VerticalAlign.TOP;
+        }
+
+        const closePro = () => {
+            const ret = this.proReturnAction;
+            this.closeDialog();
+            ret?.();
+        };
+
+        if (owned) {
+            const statusPill = createUINode('ProOwnedPill', this.dialogCard, 596, 52, 0, -176);
+            drawPanel(statusPill, {
+                w: 596,
+                h: 52,
+                r: 26,
+                fill: '#d6f6cf',
+                border: '#51a676',
+                borderWidth: 2,
+            });
+            createLabel('Text', statusPill, {
+                text: this.t.proOwnedBadge,
+                size: 25,
+                color: '#246445',
+                w: 560,
+                h: 40,
+                shrink: true,
+            });
+
+            const okBtn = createUINode('ProOkBtn', this.dialogCard, 596, 96, 0, -256);
+            drawActionButton(okBtn, 596, true);
+            createLabel('Text', okBtn, {
+                text: this.t.helpGotIt,
+                size: 36,
+                color: '#ffffff',
+                w: 540,
+                h: 60,
+                shrink: true,
+            });
+            this.bindPress(okBtn, closePro);
+
+            const restoreBtn = createUINode('ProRestoreBtn', this.dialogCard, 420, 68, 0, -352);
+            drawPanel(restoreBtn, {
+                w: 420,
+                h: 68,
+                r: 30,
+                borderWidth: 3,
+                fill: '#fff1cb',
+                border: '#d09257',
+                bottomShadow: '#ba7440',
+                bottomShadowH: 5,
+            });
+            createLabel('Text', restoreBtn, {
+                text: this.t.settingsRestorePurchases,
+                size: 26,
+                color: '#713621',
+                w: 390,
+                h: 44,
+                shrink: true,
+            });
+            this.bindPress(restoreBtn, () => {
+                if (!this.purchaseBusy) void this.restoreRemoveAds();
+            });
+        } else {
+            if (this.purchaseFeedback) {
+                createLabel('PurchaseFeedback', this.dialogCard, {
+                    text: this.purchaseFeedback,
+                    size: 23,
+                    color: '#9a540e',
+                    w: cardW - 100,
+                    h: 34,
+                    y: -174,
+                    shrink: true,
+                });
+            }
+
+            const buyBtn = createUINode('ProBuyBtn', this.dialogCard, 596, 96, 0, -242);
+            drawActionButton(buyBtn, 596, true);
+            createLabel('Text', buyBtn, {
+                text: this.t.proBuyButton,
+                size: 36,
+                color: '#ffffff',
+                w: 540,
+                h: 60,
+                shrink: true,
+            });
+            this.bindPress(buyBtn, () => {
+                if (!this.purchaseBusy) void this.purchaseRemoveAds();
+            });
+
+            const restoreBtn = createUINode('ProRestoreBtn', this.dialogCard, 286, 78, -155, -342);
+            drawPanel(restoreBtn, {
+                w: 286,
+                h: 78,
+                r: 34,
+                borderWidth: 3,
+                fill: '#fff1cb',
+                border: '#d09257',
+                bottomShadow: '#ba7440',
+                bottomShadowH: 5,
+            });
+            createLabel('Text', restoreBtn, {
+                text: this.t.settingsRestorePurchases,
+                size: 26,
+                color: '#713621',
+                w: 256,
+                h: 48,
+                shrink: true,
+            });
+            this.bindPress(restoreBtn, () => {
+                if (!this.purchaseBusy) void this.restoreRemoveAds();
+            });
+
+            const cancelBtn = createUINode('ProCancelBtn', this.dialogCard, 286, 78, 155, -342);
+            drawPanel(cancelBtn, {
+                w: 286,
+                h: 78,
+                r: 34,
+                borderWidth: 3,
+                fill: '#fff9eb',
+                border: '#cf8c54',
+                bottomShadow: '#ba7440',
+                bottomShadowH: 5,
+            });
+            createLabel('Text', cancelBtn, {
+                text: this.t.proCancel,
+                size: 26,
+                color: '#81411d',
+                w: 256,
+                h: 48,
+                shrink: true,
+            });
+            this.bindPress(cancelBtn, closePro);
+        }
 
         if (animate) this.animateDialog();
     }
@@ -2990,6 +3339,9 @@ export class GameApp extends Component {
     private closeDialog(): void {
         this.dialogOpen = false;
         this.helpDialogOpen = false;
+        this.proDialogOpen = false;
+        this.levelPickerOpen = false;
+        this.proReturnAction = null;
         this.dialogLayer.active = false;
     }
 

@@ -209,6 +209,10 @@ export function shouldShowBanner(
     return random() < chance;
 }
 
+export function shouldUnlockAllLevels(debugMode: boolean, isPro: boolean): boolean {
+    return debugMode || isPro;
+}
+
 export class RemoveAdsEntitlement {
     private owned = false;
     private readonly storage: StoragePort;
@@ -227,6 +231,11 @@ export class RemoveAdsEntitlement {
     }
 
     get adsRemoved(): boolean {
+        return this.owned;
+    }
+
+    /** Pro bundles removing all ads and unlocking all levels (backed by the remove_ads SKU). */
+    get isPro(): boolean {
         return this.owned;
     }
 

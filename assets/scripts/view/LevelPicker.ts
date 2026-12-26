@@ -34,6 +34,7 @@ export interface LevelPickerOptions {
     chapter: number;
     upgraded: boolean;
     unlockAll?: boolean;
+    onOpenPro?: () => void;
     bindPress: (node: Node, action: () => void) => void;
     selectLevel: (level: number) => void;
     selectChapter: (chapter: number) => void;
@@ -49,6 +50,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         chapter,
         upgraded,
         unlockAll = false,
+        onOpenPro,
         bindPress,
         selectLevel,
         selectChapter,
@@ -123,16 +125,43 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
         shrink: true,
     });
 
-    // Contextual hint label (empty by default; shown on save upgrade or when tapping a locked tile)
-    const hint = createLabel('Hint', card, {
-        text: upgraded ? t.pickerHintUpgraded(CAMPAIGN.length) : '',
-        size: 25,
-        w: 666,
-        h: 40,
-        y: -246,
-        color: '#934e25',
-        shrink: true,
-    }).label;
+    // Contextual hint or Pro upsell pill between tile grid and Continue CTA
+    const showProPill = !unlockAll && Boolean(onOpenPro) && !upgraded;
+    let lockedHintLabel: { string: string };
+    if (showProPill) {
+        const proPill = createUINode('ProBannerPill', card, 560, 50, 0, -244);
+        drawPanel(proPill, {
+            w: 560,
+            h: 50,
+            r: 25,
+            fill: '#fff0b3',
+            border: '#e39c25',
+            borderWidth: 3,
+            bottomShadow: '#c78318',
+            bottomShadowH: 4,
+            topHighlight: '#fffbe0',
+        });
+        const proText = createLabel('Text', proPill, {
+            text: t.pickerProBanner,
+            size: 24,
+            w: 524,
+            h: 38,
+            color: '#8a4708',
+            shrink: true,
+        }).label;
+        bindPress(proPill, () => onOpenPro?.());
+        lockedHintLabel = proText;
+    } else {
+        lockedHintLabel = createLabel('Hint', card, {
+            text: upgraded ? t.pickerHintUpgraded(CAMPAIGN.length) : '',
+            size: 25,
+            w: 666,
+            h: 40,
+            y: -246,
+            color: '#934e25',
+            shrink: true,
+        }).label;
+    }
 
     // 10 Level tiles in a 5 x 2 symmetrical grid
     const { start, end } = getChapterRange(chapter);
@@ -197,7 +226,7 @@ export function buildLevelPicker(opts: LevelPickerOptions): void {
             g.roundRect(-14, -27, 28, 19, 4);
             g.fill();
             bindPress(tile, () => {
-                hint.string = t.pickerLockedHint(level);
+                lockedHintLabel.string = !unlockAll && onOpenPro ? t.pickerLockedProHint(level) : t.pickerLockedHint(level);
             });
             continue;
         }

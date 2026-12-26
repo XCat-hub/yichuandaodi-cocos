@@ -76,9 +76,20 @@ export interface I18nStrings {
     privacyPolicy: string;
     privacyOptions: string;
 
-    // Monetization (remove_ads purchase, restore, ad fallback)
+    // Monetization (Pro / Premium bundle backed by remove_ads SKU, restore, ad fallback)
     settingsRemoveAds: string;
+    settingsProActive: string;
+    settingsProShort: string;
     settingsRestorePurchases: string;
+    proTitle: string;
+    proSubtitle: string;
+    proBenefitNoAdsTitle: string;
+    proBenefitNoAdsDesc: string;
+    proBenefitLevelsTitle: string;
+    proBenefitLevelsDesc: (total: number) => string;
+    proBuyButton: string;
+    proOwnedBadge: string;
+    proCancel: string;
     lossRescueFree: string;
     tipAdFallbackGranted: string;
     tipPurchaseSuccess: string;
@@ -92,6 +103,8 @@ export interface I18nStrings {
     // Level picker
     pickerTitle: string;
     pickerHintUpgraded: (total: number) => string;
+    pickerProBanner: string;
+    pickerLockedProHint: (prev: number) => string;
     pickerContinue: (level: number) => string;
     pickerChaseThreeStar: (level: number) => string;
     pickerAllPerfect: (stars: number, level: number) => string;
@@ -191,12 +204,23 @@ const EN: I18nStrings = {
     privacyPolicy: 'Privacy Policy',
     privacyOptions: 'Privacy Settings',
 
-    settingsRemoveAds: 'Remove Ads',
+    settingsRemoveAds: 'Upgrade to Pro',
+    settingsProActive: 'Pro Active',
+    settingsProShort: 'Go Pro',
     settingsRestorePurchases: 'Restore Purchases',
+    proTitle: 'Fruit Skewer Pro',
+    proSubtitle: 'One-time purchase · Yours forever',
+    proBenefitNoAdsTitle: 'Remove All Ads',
+    proBenefitNoAdsDesc: 'No banners, interstitials, or video ads — hints, undos & rescues are free.',
+    proBenefitLevelsTitle: 'Unlock All Levels',
+    proBenefitLevelsDesc: (total) => `Play all ${total} levels anytime, in any order.`,
+    proBuyButton: 'Unlock Pro',
+    proOwnedBadge: 'Pro Unlocked — Thank you!',
+    proCancel: 'Not Now',
     lossRescueFree: 'Rescue',
     tipAdFallbackGranted: 'Ad unavailable, reward granted anyway',
-    tipPurchaseSuccess: 'Thank you! Ads removed.',
-    tipPurchaseRestored: 'Purchase restored. Ads removed.',
+    tipPurchaseSuccess: 'Welcome to Pro! Ads removed & all levels unlocked.',
+    tipPurchaseRestored: 'Pro restored! Ads removed & all levels unlocked.',
     tipNothingToRestore: 'No purchase found to restore',
     tipPurchaseCancelled: 'Purchase cancelled',
     tipPurchasePending: 'Purchase pending approval',
@@ -205,6 +229,8 @@ const EN: I18nStrings = {
 
     pickerTitle: 'Select Level',
     pickerHintUpgraded: (total) => `${total} levels: Shaped Trays & Wood Blockers!`,
+    pickerProBanner: 'Go Pro: No Ads + All Levels',
+    pickerLockedProHint: (prev) => `Clear Lv. ${prev} or Go Pro to unlock`,
     pickerContinue: (level) => `Continue Level ${level}`,
     pickerChaseThreeStar: (level) => `Chase 3★ · Level ${level}`,
     pickerAllPerfect: (stars, level) => `All Clear ★ ${stars} · Replay Lv. ${level}`,
@@ -309,12 +335,23 @@ const ZH: I18nStrings = {
     privacyPolicy: '隐私政策',
     privacyOptions: '隐私设置',
 
-    settingsRemoveAds: '去除广告',
+    settingsRemoveAds: '升级 Pro',
+    settingsProActive: 'Pro 已开通',
+    settingsProShort: '升级 Pro',
     settingsRestorePurchases: '恢复购买',
+    proTitle: '一串到底 Pro',
+    proSubtitle: '一次购买 · 永久享有',
+    proBenefitNoAdsTitle: '去除全部广告',
+    proBenefitNoAdsDesc: '无横幅、无插屏、免视频广告，提示/撤销/救援直接用。',
+    proBenefitLevelsTitle: '解锁全部关卡',
+    proBenefitLevelsDesc: (total) => `畅玩全部 ${total} 关，随时自由选关。`,
+    proBuyButton: '解锁 Pro',
+    proOwnedBadge: '已开通 Pro，感谢支持！',
+    proCancel: '暂不',
     lossRescueFree: '救援',
     tipAdFallbackGranted: '广告暂不可用，已直接发放奖励',
-    tipPurchaseSuccess: '感谢支持！已去除广告',
-    tipPurchaseRestored: '已恢复购买，广告已去除',
+    tipPurchaseSuccess: '已开通 Pro！广告已去除，全部关卡已解锁',
+    tipPurchaseRestored: '已恢复 Pro！广告已去除，全部关卡已解锁',
     tipNothingToRestore: '没有可恢复的购买',
     tipPurchaseCancelled: '已取消购买',
     tipPurchasePending: '购买待确认',
@@ -323,6 +360,8 @@ const ZH: I18nStrings = {
 
     pickerTitle: '选择关卡',
     pickerHintUpgraded: (total) => `新版 ${total} 关上线：新增异形果盘与挡签木块！`,
+    pickerProBanner: '升级 Pro：去广告 + 解锁全关卡',
+    pickerLockedProHint: (prev) => `通关第 ${prev} 关或升级 Pro 解锁`,
     pickerContinue: (level) => `继续第 ${level} 关`,
     pickerChaseThreeStar: (level) => `冲击第 ${level} 关三星`,
     pickerAllPerfect: (stars, level) => `完美全三星 ★ ${stars} · 重玩第 ${level} 关`,
