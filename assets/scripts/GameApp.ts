@@ -2608,12 +2608,13 @@ export class GameApp extends Component {
             void this.onRescuePressed();
         });
 
-        // Secondary free row: Restart + Undo
+        // Secondary row: Restart + Undo (Undo shows video icon when free/unlocked undos are exhausted)
         const subY = -cardH * 0.5 + 84;
         const subW = 286;
+        const undoDialogNeedsAd = this.undoNeedsAd();
         const subButtons = [
-            { id: 'RestartBtn', label: this.t.lossRestart, x: -155, onClick: restartAfterFail },
-            { id: 'UndoDialogBtn', label: this.t.lossUndo, x: 155, onClick: () => this.undoMove() },
+            { id: 'RestartBtn', label: this.t.lossRestart, x: -155, showVideoIcon: false, onClick: restartAfterFail },
+            { id: 'UndoDialogBtn', label: this.t.lossUndo, x: 155, showVideoIcon: undoDialogNeedsAd, onClick: () => this.undoMove() },
         ];
         for (const sb of subButtons) {
             const btnNode = createUINode(sb.id, this.dialogCard, subW, 88, sb.x, subY);
@@ -2629,14 +2630,39 @@ export class GameApp extends Component {
                 insetBottom: '#ffda95',
                 topHighlight: '#fffdf1',
             });
-            createLabel('Text', btnNode, {
-                text: sb.label,
-                size: 32,
-                color: '#81411d',
-                w: subW - 28,
-                h: 52,
-                shrink: true,
-            });
+            if (sb.showVideoIcon) {
+                const textWidth =
+                    this.lang === 'zh' ? sb.label.length * 32 : Math.min(subW - 96, sb.label.length * 18);
+                const iconSize = 36;
+                const iconGap = 10;
+                createLabel('Text', btnNode, {
+                    text: sb.label,
+                    size: 32,
+                    color: '#81411d',
+                    w: textWidth + 16,
+                    h: 52,
+                    x: (iconSize + iconGap) * 0.5,
+                    shrink: true,
+                });
+                createSprite(
+                    'RewardedVideoIcon',
+                    btnNode,
+                    this.assets.get('icon_video_warm'),
+                    iconSize,
+                    iconSize,
+                    -(textWidth + iconGap) * 0.5,
+                    0,
+                );
+            } else {
+                createLabel('Text', btnNode, {
+                    text: sb.label,
+                    size: 32,
+                    color: '#81411d',
+                    w: subW - 28,
+                    h: 52,
+                    shrink: true,
+                });
+            }
             this.bindPress(btnNode, () => {
                 this.closeDialog();
                 sb.onClick();

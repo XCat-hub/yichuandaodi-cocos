@@ -31,7 +31,10 @@ assert.match(gameApp, /this\.assets\.get\('icon_video_light'\)/);
 assert.match(gameApp, /this\.showHintConfirmDialog\(\)/);
 assert.match(gameApp, /private showHintConfirmDialog\(\)/);
 assert.match(gameApp, /this\.hintAdIcon\.active\s*=\s*hintNeedsAd/);
+assert.match(gameApp, /this\.undoAdIcon\.active\s*=\s*undoNeedsAd/);
 assert.match(gameApp, /const hintNeedsAd\s*=\s*this\.hintNeedsAd\(\)/);
+assert.match(gameApp, /const undoNeedsAd\s*=\s*this\.session\.steps > 0 && this\.undoNeedsAd\(\)/);
+assert.match(gameApp, /const undoDialogNeedsAd\s*=\s*this\.undoNeedsAd\(\)/);
 assert.match(gameApp, /const rescueNeedsAd\s*=\s*this\.rescueNeedsAd\(\)/);
 
 console.log('Rewarded video icon checks passed.');

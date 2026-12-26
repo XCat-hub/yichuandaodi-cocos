@@ -1,7 +1,7 @@
 // Re-export game scripts before Gradle packages build/android/data.
 // Reuse local SDK, NDK, JDK and signing settings without committing them to the project.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { IS_WIN, firstExisting, runCreatorBuild, verifyBundleUpdated } from './build-common.mjs';
 import { prepareExportedAdmobConfig } from './admob-config.mjs';
@@ -65,6 +65,33 @@ const args = new Set(process.argv.slice(2));
 const wantAab = args.has('--aab');
 const skipCreator = args.has('--skip-creator');
 
+function readAndroidVersion() {
+    const candidates = [
+        'native/engine/android/app/build.gradle',
+        join(dir, 'proj/app/build.gradle'),
+    ];
+    for (const file of candidates) {
+        if (!existsSync(file)) continue;
+        const content = readFileSync(file, 'utf8');
+        const versionName = content.match(/^\s*versionName\s+["']([^"']+)["']/m)?.[1];
+        const versionCode = content.match(/^\s*versionCode\s+(\d+)/m)?.[1];
+        if (versionName || versionCode) {
+            return {
+                versionName: versionName ?? '0.0',
+                versionCode: versionCode ?? '0',
+            };
+        }
+    }
+    return { versionName: '0.0', versionCode: '0' };
+}
+
+function formatBuildDate(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}${m}${d}`;
+}
+
 function main() {
     for (const arg of args) {
         if (arg !== '--aab' && arg !== '--skip-creator') throw Error('未知参数：' + arg);
@@ -98,9 +125,21 @@ function main() {
     console.log('APK 输出目录：' + dir + '/proj/build/' + outputDir + '/outputs/apk/');
     if (wantAab) {
         const bundleDir = dir + '/proj/build/' + outputDir + '/outputs/bundle/release/';
-        const bundles = existsSync(bundleDir) ? readdirSync(bundleDir).filter((f) => f.endsWith('.aab')) : [];
-        if (!bundles.length) throw Error('没有找到 AAB 输出：' + bundleDir);
-        for (const bundle of bundles) console.log('AAB 输出：' + bundleDir + bundle);
+        const rawBundles = existsSync(bundleDir)
+            ? readdirSync(bundleDir).filter((f) => /-release\.aab$/.test(f))
+            : [];
+        if (!rawBundles.length) throw Error('没有找到 AAB 输出：' + bundleDir);
+        const { versionName, versionCode } = readAndroidVersion();
+        const buildDate = formatBuildDate();
+        const safeVersion = versionName.replace(/[^a-zA-Z0-9._-]/g, '_');
+        for (const bundle of rawBundles) {
+            const base = basename(bundle, '.aab');
+            const stampedName = `${base}-v${safeVersion}-c${versionCode}-${buildDate}.aab`;
+            const src = join(bundleDir, bundle);
+            const dest = join(bundleDir, stampedName);
+            renameSync(src, dest);
+            console.log('AAB 输出：' + bundleDir + stampedName);
+        }
     }
 }
 
